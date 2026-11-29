@@ -12,8 +12,11 @@ output/results_python.csv.
 Diagrams:
   dg1_height_steps   the 2002-03 to latest-season height decline split into
                      the slow drift, the one-offseason 2019-20 step, and the
-                     rise since, with the regime model's step estimate
-                     (output/results_python.csv, output/models_python.csv)
+                     rise since, the step's share of the net decline with its
+                     end-season range and interval, and the within-player step
+                     with its interval (output/results_python.csv,
+                     output/step_share_python.csv,
+                     output/decomposition_bootstrap_python.csv)
   dg2_same_players   the within-player check: every player rostered in both
                      2018-19 and 2019-20, by how his listed height changed,
                      beside the share listed shorter in every offseason
@@ -105,9 +108,12 @@ def height_steps(narrow: bool) -> fd.Diagram:
     a, b, c, z = by[peak], by[STEP_PAIR], by[STEP_PAIR + 1], by[last]
     drift, step, since, net = b - a, c - b, z - c, z - a
     share = abs(step) / abs(net)
-    sh = (pl.read_csv(OUT / "models_python.csv")
-          .filter((pl.col("model") == "height_regime") & (pl.col("term") == "shift2019"))
-          .row(0, named=True))
+    boot = {r["quantity"]: r for r in
+            pl.read_csv(OUT / "decomposition_bootstrap_python.csv").iter_rows(named=True)}
+    shares = pl.read_csv(OUT / "step_share_python.csv")["step_share"]
+    wm = boot["within_mean"]
+    n_within = int(pl.read_csv(OUT / "within_player_python.csv")
+                   .filter(pl.col("pair_start") == STEP_PAIR)["n_matched"][0])
 
     W = 360 if narrow else 760
     fs, small, head = (13, 12, 17) if narrow else (16, 14, 20)
@@ -183,12 +189,15 @@ def height_steps(narrow: bool) -> fd.Diagram:
     yy = para(d, tx, yy + 26, f"of the net {signed(net)} in decline happened in the "
               f"one offseason when the league began requiring heights measured "
               f"without shoes.", tw, fs, fill="ink")
-    yy = para(d, tx, yy + 30, "The regime model fits that step directly:", tw, small,
+    yy = para(d, tx, yy + 22, f"{pct(shares.min())} to {pct(shares.max())} by end season; "
+              f"95% CI {pct(boot['step_share']['ci_lo'])} to "
+              f"{pct(boot['step_share']['ci_hi'])}", tw, small, fill="ink3")
+    yy = para(d, tx, yy + 30, f"Within the same {n_within} returning players:", tw, small,
               fill="ink2")
-    d.text(tx, yy + 24, f"{signed(sh['estimate'])} in", size=fs + 5, fill="c8",
+    d.text(tx, yy + 24, f"{signed(wm['estimate'])} in", size=fs + 5, fill="c8",
            weight="700")
-    yy = para(d, tx, yy + 46, f"95% CI {signed(sh['conf.low'])} to "
-              f"{signed(sh['conf.high'])}", tw, small, fill="ink3")
+    yy = para(d, tx, yy + 46, f"95% CI {signed(wm['ci_lo'])} to "
+              f"{signed(wm['ci_hi'])}", tw, small, fill="ink3")
     bh = yy + 18 - by0
     # The box is sized by its text, so draw it last and slot it in behind.
     d.rect(bx, by0, bwid, bh, fill="surface2", stroke="rule", rx=8)
@@ -205,7 +214,18 @@ def same_players(narrow: bool) -> fd.Diagram:
     k_short = round(r["share_shrunk"] * n)
     k_grew = round(r["share_grew"] * n)
     k_same = n - k_short - k_grew
-    others = wp.filter(pl.col("pair_start") != STEP_PAIR)
+    # Baseline: real offseasons before the rule. The leading pairs in which no
+    # returning player's height or weight changed are the archive storing one
+    # value per player (output/listing_changes_python.csv), so they are left out.
+    listing = pl.read_csv(OUT / "listing_changes_python.csv").sort("pair_start")
+    frozen_end = None
+    for lr in listing.iter_rows(named=True):
+        if lr["share_height_changed"] == 0 and lr["share_weight_changed"] == 0:
+            frozen_end = lr["pair_start"]
+        else:
+            break
+    base_from = (frozen_end + 1) if frozen_end is not None else int(wp["pair_start"][0])
+    others = wp.filter(pl.col("pair_start").is_between(base_from, STEP_PAIR - 1))
     typical = float(others["share_shrunk"].median())
 
     W = 360 if narrow else 760
@@ -270,8 +290,8 @@ def same_players(narrow: bool) -> fd.Diagram:
                    size=small, fill="c8", anchor="end", weight="700")
     ty = base - ph * typical / vmax
     d.line(sx, ty, sx + sw_, ty, stroke="ink2", sw=1, dash="4 3")
-    d.text(sx, ty - 6, f"median of the other {others.height}: {pct(typical)}",
-           size=small, fill="ink2")
+    d.text(sx, ty - 6, f"median, {season(base_from)} to {season(STEP_PAIR - 1)}: "
+           f"{typical * 100:.1f}%", size=small, fill="ink2")
     d.line(sx, base, sx + sw_, base, stroke="rule", sw=1)
     first, lastp = int(wp["pair_start"][0]), int(wp["pair_start"][-1])
     d.text(sx, base + 18, f"{season(first)} to {season(first + 1)}", size=small,

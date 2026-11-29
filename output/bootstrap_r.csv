@@ -1,2 +1,2 @@
-quantity,estimate,ci_lo,ci_hi,reps
-cor_diff_last5_minus_first5,-0.2992242721767183,-0.35374154348439313,-0.2427696019910929,2000
+quantity,unit,first_lo,first_hi,last_lo,last_hi,cor_first5,cor_last5,estimate,boot_mean,ci_lo,ci_hi,reps,n_first,n_last,players_first,players_last
+cor_diff_last5_minus_first5,player,1980,1984,2021,2025,0.49391863242957634,0.19428478167628888,-0.29963385075328747,-0.29978361685877913,-0.39604071614517433,-0.20031941652325366,2000,1504,2587,537,877

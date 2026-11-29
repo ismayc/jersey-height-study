@@ -180,41 +180,78 @@ tibble(model = names(fits),
 # 2b) Within-player year-over-year height change: the composition-free check on
 #     the 2019-20 measurement step. The aggregate mean can move because WHO
 #     plays changed; a continuing player's listed height only moves when the
-#     measurement itself does. Median offseason churn ~2%; the 2019 break 61%.
-#     (Implementation in R/functions.R, unit-tested.)
-write_csv(within_player_changes(players), file.path(OUT_DIR, "within_player_r.csv"))
+#     measurement itself does. (Implementation in R/functions.R, unit-tested.)
+within_r <- within_player_changes(players)
+write_csv(within_r, file.path(OUT_DIR, "within_player_r.csv"))
+
+# 2c) Listed height AND weight changes for returning players. A pair where
+#     neither changed for anyone is the archive storing one value per player.
+write_csv(listing_changes(players), file.path(OUT_DIR, "listing_changes_r.csv"))
+
+# 2d) The post-peak decline split at the 2019-20 rule change, for every end
+#     season from the rule season on: the one-season step (aggregate means,
+#     and within the same returning players) as a share of the net decline.
+STEP_SEASON <- 2019L
+season_means <- height_by_season %>% select(season_start, m = value)
+peak_season <- season_means %>% arrange(desc(m), season_start) %>% slice(1) %>% pull(season_start)
+mean_at <- function(s) season_means$m[season_means$season_start == s]
+step_agg <- mean_at(STEP_SEASON) - mean_at(STEP_SEASON - 1L)
+within_step <- within_r %>% filter(pair_start == STEP_SEASON - 1L) %>% pull(mean_delta)
+peak_mean <- mean_at(peak_season)
+step_share <- season_means %>%
+  filter(season_start >= STEP_SEASON) %>%
+  transmute(peak_season = peak_season, end_season = season_start,
+            net_change = m - peak_mean,
+            step_aggregate = step_agg, step_share = step_agg / net_change,
+            within_mean = within_step, within_share = within_step / net_change)
+write_csv(step_share, file.path(OUT_DIR, "step_share_r.csv"))
+
+# 2e) Intervals for the decomposition, resampling PLAYERS from everyone
+#     rostered in the peak, pre-rule, rule, or last season (the season means
+#     share players, so player-seasons are not independent). Peak held fixed.
+last_season <- max(players$season_start)
+keep <- c(peak_season, STEP_SEASON - 1L, STEP_SEASON, last_season)
+h_wide <- players %>%
+  filter(season_start %in% keep) %>%
+  select(PLAYER_ID, season_start, height_in) %>%
+  mutate(season_start = factor(season_start, levels = keep)) %>%
+  pivot_wider(names_from = season_start, values_from = height_in) %>%
+  arrange(PLAYER_ID)
+h_mat <- as.matrix(h_wide[, as.character(keep)])
+obs <- decomposition_stats(h_mat, rep(1, nrow(h_mat)))
+set.seed(2026)
+DECOMP_REPS <- 10000L
+draws <- map(seq_len(DECOMP_REPS), function(i) {
+  w <- tabulate(sample.int(nrow(h_mat), replace = TRUE), nbins = nrow(h_mat))
+  decomposition_stats(h_mat, w)
+}) %>% do.call(rbind, .)
+tibble(quantity = names(obs), unit = "player", peak_season = peak_season,
+       end_season = last_season, estimate = unname(obs),
+       ci_lo = apply(draws, 2, quantile, 0.025, names = FALSE),
+       ci_hi = apply(draws, 2, quantile, 0.975, names = FALSE),
+       reps = DECOMP_REPS, players = nrow(h_mat)) %>%
+  write_csv(file.path(OUT_DIR, "decomposition_bootstrap_r.csv"))
 
 # 3) Uncertainty without a distributional assumption: bootstrap the difference in
-#    the jersey/height correlation between the first and last five seasons.
-set.seed(2026)
-era_boot_diff <- function(reps = 2000) {
-  seasons <- sort(unique(numbered$season_start))
-  # Windows must not overlap or the "change" is partly a season compared to itself.
-  if (length(seasons) < 12) {
-    message("Fewer than 12 seasons available; skipping era bootstrap.")
-    return(NULL)
-  }
-  first5 <- head(seasons, 5)
-  last5 <- tail(seasons, 5)
-  a <- numbered %>% filter(season_start %in% first5) %>% select(jersey_num, height_in)
-  b <- numbered %>% filter(season_start %in% last5) %>% select(jersey_num, height_in)
-  if (nrow(a) < 30 || nrow(b) < 30) return(NULL)
-  map_dbl(seq_len(reps), function(i) {
-    ia <- sample.int(nrow(a), replace = TRUE)
-    ib <- sample.int(nrow(b), replace = TRUE)
-    cor(b$jersey_num[ib], b$height_in[ib]) - cor(a$jersey_num[ia], a$height_in[ia])
-  })
+#    the jersey/height correlation between the first and last five seasons,
+#    resampling PLAYERS (all of a player's seasons in a window together).
+seasons_num <- sort(unique(numbered$season_start))
+# Windows must not overlap or the "change" is partly a season compared to itself.
+if (length(seasons_num) >= 12) {
+  boot <- cluster_cor_change(numbered, head(seasons_num, 5), tail(seasons_num, 5),
+                             reps = 2000L, seed = 2026L) %>%
+    mutate(quantity = "cor_diff_last5_minus_first5", .before = 1)
+  write_csv(boot, file.path(OUT_DIR, "bootstrap_r.csv"))
+  message(sprintf("Bootstrap correlation change (players resampled): %.3f [%.3f, %.3f]",
+                  boot$estimate, boot$ci_lo, boot$ci_hi))
+} else {
+  message("Fewer than 12 seasons available; skipping era bootstrap.")
 }
-boot <- era_boot_diff()
-if (!is.null(boot)) {
-  ci <- quantile(boot, c(0.025, 0.975))
-  write_csv(
-    tibble(quantity = "cor_diff_last5_minus_first5",
-           estimate = mean(boot), ci_lo = ci[[1]], ci_hi = ci[[2]], reps = length(boot)),
-    file.path(OUT_DIR, "bootstrap_r.csv")
-  )
-  message(sprintf("Bootstrap correlation change: %.3f [%.3f, %.3f]",
-                  mean(boot), ci[[1]], ci[[2]]))
+
+# --no-figures leaves the committed figures untouched.
+if ("--no-figures" %in% commandArgs(trailingOnly = TRUE)) {
+  message("R analysis complete: tables written (figures skipped).")
+  quit(save = "no", status = 0)
 }
 
 # ---- Figures ----------------------------------------------------------------

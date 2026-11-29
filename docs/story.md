@@ -3,22 +3,23 @@
 Ask a basketball fan what happened to NBA height over the last twenty years
 and you will hear a confident story: the game spread out, centers gave way
 to wings, and the league got smaller. Forty-six seasons of roster data
-(18,947 player-seasons, 1980-81 through 2025-26) say the confident story is
-about three-quarters measurement artifact.
+(18,947 roster rows, 1980-81 through 2025-26) say that much of the height
+part of that story is a change in how heights were measured, not in who
+plays.
 
 <div class="tiles">
 <div class="tile"><div class="label">The 2019-20 height cliff</div>
 <div class="value">&minus;0.61<small> in</small></div>
-<div class="sub">Largest year-over-year move in the 45-season record</div></div>
+<div class="sub">Largest of the 45 year-over-year moves since 1980-81</div></div>
 <div class="tile"><div class="label">Number-height correlation</div>
-<div class="value">.44 &rarr; .12</div>
-<div class="sub">The jersey number used to tell you the height. It barely does now.</div></div>
+<div class="value">.44 &rarr; .17</div>
+<div class="sub">1980-81 to 2025-26. The jersey number used to tell you the height. It barely does now.</div></div>
 <div class="tile"><div class="label">Median jersey number</div>
 <div class="value">25 &rarr; 14</div>
 <div class="sub">1980-81 to 2025-26. The low numbers won.</div></div>
 <div class="tile"><div class="label">Sample</div>
 <div class="value">18,947</div>
-<div class="sub">Player-seasons across 46 years of rosters</div></div>
+<div class="sub">Roster rows across 46 seasons, before cleaning</div></div>
 </div>
 
 <div class="eyebrow beat">The height story</div>
@@ -30,26 +31,29 @@ Mean listed height did rise for two decades, peaking at 79.4 inches in
 and that is exactly the kind of question a summary statistic hides and a
 time series answers. The figure below is the study's centerpiece for one
 reason. The decline is not a slope, it is a **cliff**: a single-season
-drop of 0.61 inches between 2018-19 and 2019-20, the largest year-over-year
-move in the entire 45-season record and 2.3 times the next-largest drop.
+drop of 0.61 inches between 2018-19 and 2019-20, the largest of the 45
+year-over-year moves in the record and 2.3 times the next-largest drop.
 Trends produced by basketball evolution do not move like that. Rule changes
 do.
 
 {{fig:fig1_height_trend_py|Mean listed height by season. The reason this chart exists: the 2019-20 cliff is visible to the naked eye, and no smooth "the game got smaller" story survives contact with it. Hover any season for the exact value.}}
 
-{{svg:dg1_height_steps|The decline from the 2002-03 peak, split into its three parts. The slow drift before 2018-19 is small, the single offseason of the rule change is most of it, and heights have risen since. The box fits that step with the regime model instead of reading it off two seasons.}}
+{{svg:dg1_height_steps|The decline from the 2002-03 peak, split into its three parts. The slow drift before 2018-19 is small, the single offseason of the rule change is the largest part, and the mean has moved up a little since. The box gives the step's share of the net decline, how that share moves with the end season, and its interval, then the step measured within the same returning players.}}
 
-2019-20 is precisely when the league began requiring measured heights
-without shoes. Two checks pin the attribution down. A regime-aware model
-(piecewise trends with an explicit level-shift term at 2019) estimates the
-rule-change step at −0.62 inches (95% CI [−0.79, −0.46]), and fitting the
-step explicitly keeps it from contaminating the trend slopes on either
-side. And among the 388 players rostered in **both** 2018-19 and 2019-20,
-the same drop appears within the same human beings. So roster turnover,
-the one mundane alternative explanation, cannot account for it. Since the
-rule change, the league has actually been getting slightly *taller*.
+2019-20 is when the league began requiring heights measured without shoes,
+according to league reporting at the time. The main check is within the
+same people: among the 388 players rostered in **both** 2018-19 and
+2019-20, listed height fell by 0.57 inches per player on average (95% CI
+0.49 to 0.64 inches, resampling players). So roster turnover, the one
+mundane alternative explanation, cannot account for the step. A regime
+model (separate trend lines joined at two chosen seasons, the knots, plus a
+one-time jump at 2019) gives a similar step, −0.62 inches, as a
+cross-check; its knots were chosen after looking at the series, so its
+interval is too narrow to lean on. Since the rule change the mean has moved
+up a little, a change that mixes later re-listings with roster turnover and
+is not distinguishable from zero in this data.
 
-{{svg:dg2_same_players|The within-player check. Each dot is one player rostered in both seasons, colored by how his listed height changed across the rule change: more than half were listed shorter. The bars show the same share for every offseason. In the typical one almost no returning player is listed shorter, and the smaller bars after the rule change are consistent with later re-measurements. A change in who plays cannot produce a drop inside the same people.}}
+{{svg:dg2_same_players|The within-player check. Each dot is one player rostered in both seasons, colored by how his listed height changed across the rule change: more than half were listed shorter. The bars show the same share for every offseason. In a typical offseason almost no returning player is listed shorter. The bars after the rule change show later re-listing waves that run through 2025-26; they count only players listed shorter, so a wave that went mostly upward looks small here. The earliest bars are zero because the roster archive keeps one height per player for those seasons, so the dashed median uses the later offseasons only. A change in who plays cannot produce a drop inside the same people.}}
 
 <div class="eyebrow beat">Positions</div>
 
@@ -77,11 +81,15 @@ latest.
 
 {{svg:dg3_number_height|What the correlation measures. In the first season the centers (blue) mostly wear high numbers and the cloud climbs from left to right; in the latest season most centers wear low numbers too, and the best-fit line is nearly flat. Each point on the next chart is one season's version of this cloud.}}
 
-{{fig:fig4_jersey_height_cor_py|The correlation between jersey number and height, by season: from +0.44 to +0.12. This is the single chart that summarizes the study's answer: the number on the jersey used to tell you how tall its wearer was, and now it barely does.}}
+{{fig:fig4_jersey_height_cor_py|The correlation between jersey number and height, by season: from +0.44 in 1980-81 to +0.17 in 2025-26. This is the single chart that summarizes the study's answer: the number on the jersey used to tell you how tall its wearer was, and now it barely does.}}
 
 The correlation between a player's number and his height fell from **+0.44
-to +0.17** across the sample (its 2024-25 floor was +0.12): a quiet, steady cultural change that, unlike
-the height "decline," is exactly what it appears to be.
+to +0.17** across the sample (its 2024-25 floor was +0.12). From the first
+five seasons to the last five the change is -0.30 (95% CI -0.40 to -0.20,
+resampling players so each player's seasons stay together). Unlike the
+height "decline," this is a change in what players chose, not in how it
+was recorded; whether looser number habits or converging positions drove
+it, this study cannot separate.
 
 <div class="eyebrow beat">46 seasons of number choices</div>
 
@@ -105,8 +113,9 @@ pooling is noted on each figure). The median tells the story in one line:
 The WNBA started in 1997, when the NBA's big-man-big-number habit was
 already fading, and its rosters show it. The jersey/height correlation was
 +0.20 across the WNBA's first five seasons and +0.19 across its last five:
-a change of about zero (95% CI [-0.10, +0.09]), and an interval that rules
-out a drop anywhere near the NBA's. Numbers above 55 were never common
+a change of about zero (95% CI [-0.17, +0.16], resampling players). Over
+the same calendar years the NBA fell by 0.20, and the WNBA interval
+excludes a drop that size, though its lower end comes near the NBA's. Numbers above 55 were never common
 there at all.
 
 {{fig:fig7_wnba_number_conventions|WNBA number conventions by season: the share of players in numbers above 55, in 0 or 00, and in numbers containing a digit from six through nine. Necessary because it shows the high-number habit the NBA abandoned was never present in the WNBA to begin with.}}
@@ -116,8 +125,10 @@ there at all.
 Lining the two leagues up by league age rather than calendar year sharpens
 the contrast. At the same ages, the NBA's correlation was building, from
 +0.07 at league ages 8 to 12 to +0.33 at ages 25 to 29, while the WNBA's held
-at +0.21 and +0.19. The NBA grew the convention as it aged and has since let
-it go; the WNBA, born later, never built it.
+at +0.21 and +0.19. These are descriptive averages with no interval, and
+the NBA's early league ages fall in a much earlier era of basketball than
+the WNBA's, so the comparison describes two histories rather than testing a
+league-age effect.
 
 {{fig:fig9_league_age_cor|Jersey/height correlation by league age, NBA and WNBA. Necessary because calendar years compare a league in its fourth decade with one in its ninth; league age compares like with like.}}
 
@@ -129,8 +140,9 @@ it go; the WNBA, born later, never built it.
 
 ## College rules and the numbers rookies pick
 
-For decades the NCAA barred the digits six through nine on basketball uniforms,
-so almost every WNBA rookie arrived having never been allowed to wear one.
+The NCAA long barred the digits six through nine on basketball uniforms
+(when that rule began is not verified here), so recent WNBA rookies had not
+been allowed to wear one in college.
 The NCAA dropped the restriction for the 2023-24 season, which makes the
 2024 to 2026 rookie classes the first exposed to the new rule. Among NCAA
 rookies, the share wearing a digit from six to nine went from 8.5% in the ten classes
@@ -154,4 +166,6 @@ obvious narrative was ready. The narrative was wrong. And the error only
 shows up when you decompose the change, model the break explicitly, and
 check it within the same players. Every study in this family runs on that
 discipline; this one just happens to make the lesson visible in a single
-picture.
+picture. One limit to keep in mind: every rostered player counts equally
+here, so a twelfth man weighs as much as a starter, and a minutes-weighted
+version has not been done.

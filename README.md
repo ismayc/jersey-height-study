@@ -10,14 +10,21 @@ with polars and plotly**, and a reconciliation step checks that the two agree
 before any result is reported.
 
 <!-- gen:headline -->
-**Headline:** across 46 seasons and 18,947 player-seasons, the correlation
-between jersey number and listed height collapsed from **+0.44** to a low
-of **+0.12** in 2024-25 (**+0.17** in 2025-26). Big men no longer
-monopolize the high numbers. Heights look like they peaked in 2002-03 and
-fell sharply, but **75% of that decline is a single 2019-20 rule change**
-requiring measured heights without shoes, not a change in who plays.
-Separating those two is the main analytical result. Full numbers in
-*Findings* below.
+**Headline:** across 46 seasons and 18,929 player-seasons (18,947
+roster rows before cleaning), the correlation between jersey number and listed height
+fell from **+0.44** in 1980-81 to **+0.17** in 2025-26
+(its low, +0.12, was in 2024-25). Big men no longer monopolize the
+high numbers. Mean listed height peaked in 2002-03 and fell, and much of the
+fall is one offseason: the 2019-20 step, when the league began listing heights
+measured without shoes, was **-0.61 in**, larger than the whole
+16-season drift before it (-0.35 in). Within the same
+388 returning players the step was **-0.57 in** per player
+(95% <abbr title="Confidence interval.">CI</abbr> [-0.64, -0.49]), so it is a change in listings, not in who plays. As a share
+of the net decline from 2002-03 to 2025-26, the step is
+75% (71% within players); that share moves with the
+end season (51% to 75% for end
+seasons 2019-20 to 2025-26) and its interval is wide
+(95% <abbr title="Confidence interval.">CI</abbr> 42% to 169%). Full numbers in *Findings* below.
 <!-- /gen:headline -->
 
 <!-- terms -->
@@ -32,9 +39,13 @@ Separating those two is the main analytical result. Full numbers in
 Not to show off two languages. Two independent implementations of the same metric
 definitions disagree exactly where a definition was ambiguous, and an ambiguous
 definition is the most common way an analysis is quietly wrong. `04_reconcile.py`
-compares every season-level metric to a `1e-9` tolerance and every model
-coefficient to `1e-6`, and exits non-zero on any mismatch, so it can gate a
-commit.
+compares every season-level metric and derived table to a `1e-9` tolerance and
+every model coefficient to `1e-6`, and exits non-zero on any mismatch, so it can
+gate a commit. Both implementations start from the same raw `data/nba_rosters.csv`;
+neither reads a table the other wrote. Bootstrap draws cannot match across two
+random-number generators, so for every bootstrap the gate requires equal point
+estimates (the observed values, to `1e-9`) and interval endpoints that agree
+within the tolerance stated in `04_reconcile.py`, and fails otherwise.
 
 It has already caught one real issue: on a partial harvest the piecewise knot term
 was constant zero, which R aliases to `NA` while `statsmodels` silently returns
@@ -46,8 +57,9 @@ thing that survives a single-implementation review.
 ```
 python/01_harvest_rosters.py   stats.nba.com -> data/raw_rosters/*.csv   (resumable, cached)
 python/02_combine.py           raw cache     -> data/nba_rosters.csv
-R/03_analysis.R                             -> output/results_r.csv,      figures/*_r.png
-python/03_analysis.py                       -> output/results_python.csv, figures/*_py.{png,html}
+R/03_analysis.R                             -> output/*_r.csv,      figures/*_r.png
+python/03_analysis.py                       -> output/*_python.csv, figures/*_py.{png,html}
+                                               (--no-figures: tables only)
 python/04_reconcile.py         compares the two, non-zero exit on mismatch
 python/05_findings.py          writes the Findings section of this README
 
@@ -142,18 +154,28 @@ grandfathered tail. If it doesn't, something upstream is wrong.
    1990 and the 2002 peak, plus a **level-shift term at the 2019-20 measurement rule
    change**. The shift term estimates the rule-change step directly (with a <abbr title="Confidence interval.">CI</abbr>)
    instead of reading it off consecutive seasons, and keeps the break from
-   contaminating the trend slopes. It fits far better than the single-knot model
-   by a wide margin, which is itself evidence that the break is structural.
+   contaminating the trend slopes. It is a cross-check, not the primary estimate:
+   the knots were chosen after looking at the series, the post-2002 slope is held
+   through the latest season, and the residuals are correlated from season to
+   season, so its interval is too narrow. A better fit than the single-knot model
+   does not by itself show that the break is structural; the within-player check
+   is the stronger evidence.
 3. **Within-player check**: year-over-year listed-height change for players
    rostered in consecutive seasons. The aggregate mean moves when *who plays*
    changes; a continuing player's listed height only moves when the measurement
-   does. This isolates the 2019 step from roster composition entirely.
+   does. This separates the 2019 step from roster composition, and it is the
+   primary estimate of the step. Its interval resamples players.
 4. **Association trend**: per-season jersey/height correlation regressed on
    season, weighted by roster size.
 5. **Bootstrap**: 2,000 resamples of the change in jersey/height correlation
    between the first and last five seasons, reported as a 95% percentile
-   interval. Seeded for reproducibility. The R and Python runs use different RNGs,
-   so reconciliation checks that their intervals *overlap* rather than match.
+   interval around the observed change. The resampling unit is the **player**:
+   a drawn player brings all of his seasons in that window, because one
+   player's seasons share a number and a height and are not independent. The
+   step decomposition (the step, the net decline, and their ratio) is
+   bootstrapped the same way, by player. Seeded for reproducibility. The R and
+   Python runs use different RNGs, so reconciliation requires equal point
+   estimates and interval endpoints within a stated tolerance.
 
 ## Figures
 
@@ -170,10 +192,14 @@ analysis.
 
 1. **Listed heights are not measured heights.** Teams historically listed players
    generously or in shoes; the NBA began requiring measured heights without shoes
-   in 2019-20. This is not a hypothetical concern. <!-- gen:limitations -->It is **visible in the data as
+   in 2019-20 (league reporting at the time; no source for the rule is committed
+   in this repo, and the study ties the step to the rule by timing). This is not a hypothetical concern. <!-- gen:limitations -->It is **visible in the data as
    a -0.61 in single-season step**, the largest year-over-year move in
    the entire 46-season series and 2.3× the next-largest drop. It
-   accounts for 75% of the apparent post-2002 decline.<!-- /gen:limitations --> The series is best read as **two regimes spliced together**,
+   equals 75% of the net decline from 2002-03 to
+   2025-26, a share that moves with the end season
+   (51% to 75%) and has a wide
+   interval (see Finding 1).<!-- /gen:limitations --> The series is best read as **two regimes spliced together**,
    and the study does not attempt to correct or bridge them; it quantifies the
    break and restricts the claims accordingly (see Finding 1). Any comparison
    spanning 2019 is comparing two different measuring conventions.
@@ -249,8 +275,8 @@ convention? Did the NCAA's 2023-24 change to allow the digits 6-9 move the
 numbers rookies choose? And how do the two leagues compare at the same league
 age? Scripts: `python/08_wnba_analysis.py` and `R/08_wnba_analysis.R` (two
 independent implementations), `python/09_reconcile_wnba.py` (the gate:
-deterministic tables to 1e-9, bootstrap intervals by overlap and equal group
-sizes, and the NBA seasons from 1980-81 on against the main
+deterministic tables to 1e-9, bootstrap point estimates to 1e-9 with equal
+group sizes and interval endpoints within a stated tolerance, and the NBA seasons from 1980-81 on against the main
 study's own output), and `python/10_wnba_findings.py` (this section).
 
 **Data.** WNBA rosters 1997 to 2026 (30 seasons,
@@ -316,10 +342,11 @@ The jersey/height correlation was **+0.197** in the first five seasons
 (1997 to 2001) and **+0.193** in the last five
 (2022 to 2026); single seasons ranged from +0.150
 (2025) to +0.334
-(2014). The bootstrap change is **-0.005**
-(95% <abbr title="Confidence interval.">CI</abbr> [-0.103, +0.088], 2,000 resamples of
-701 and 812 player-seasons), and the interval includes zero. For the NBA
-the same quantity is -0.300 [-0.350, -0.245]. **The WNBA shows none of the NBA's collapse.** Its interval also rules out a drop as large as the NBA's (-0.300), so this is not just a small sample failing to detect the same change. The WNBA started (+0.197) near the level the NBA has fallen to (its last five seasons average +0.194) and stayed there.
+(2014). The change is **-0.003**
+(95% <abbr title="Confidence interval.">CI</abbr> [-0.167, +0.159], 2,000 bootstrap resamples of
+players, 314 and 321 players with 701 and
+812 player-seasons, each player's seasons kept together), and the interval includes zero. For the NBA
+the same quantity is -0.300 [-0.396, -0.201]. **The WNBA shows none of the NBA's collapse.** Its interval also excludes a drop as large as the NBA's (-0.300), so this is not just a small sample failing to detect the same change. On the WNBA's own first five calendar seasons, the NBA's change (1997-98 to 2001-02 against 2021-22 to 2025-26) is smaller, -0.195 (95% <abbr title="Confidence interval.">CI</abbr> [-0.284, -0.106]), and the WNBA interval excludes that drop too, though by a small margin. The WNBA started (+0.197) near the level the NBA has fallen to (its last five seasons average +0.194) and stayed there.
 
 #### 2. The NCAA digit rule: no detectable effect yet, on small samples
 
@@ -372,7 +399,7 @@ correlation rose, from +0.073 to +0.331, while the WNBA's
 held roughly level (+0.210 to +0.190). The NBA's 6-9 share
 fell from 40.9% to 14.3%; the WNBA's rose
 (11.7% to 14.9%). Numbers above 55 were rare in both at every one of these ages
-(NBA 0.4% and 0.0%, WNBA 0.4% and 0.6%; no single season above 1.9%). So the NBA's big-men-in-the-50s convention was weak at the earliest well-covered league ages and strengthened through league age 29 (it has since faded), while the WNBA, at the same league ages, did not build one. The NBA's seasons before league age 8 fail the coverage threshold, so what the convention looked like in its very first seasons is not measured here.
+(NBA 0.4% and 0.0%, WNBA 0.4% and 0.6%; no single season above 1.9%). So the NBA's big-men-in-the-50s convention was weak at the earliest well-covered league ages and strengthened through league age 29 (it has since faded), while the WNBA, at the same league ages, did not build one. The NBA's seasons before league age 8 fail the coverage threshold, so what the convention looked like in its very first seasons is not measured here. These league-age averages are descriptive, with no interval, and league age moves with calendar era: the NBA's league ages 8-12 are 1954-55 to 1958-59 and the WNBA's are 2005 to 2009, so this comparison does not separate league age from era.
 Whether a college numbering rule fed the NBA's falling 6-9 share is a hypothesis this analysis does not test, since the old rule's start date is unverified.
 
 Figures (interactive, `figures/`): `fig7_wnba_number_conventions.html`,
@@ -386,7 +413,7 @@ Figures (interactive, `figures/`): `fig7_wnba_number_conventions.html`,
 Covering 1980-81 through 2025-26. Every number
 below is generated by `python/05_findings.py` from `output/`, not typed by hand.
 
-### 1. Height rose, peaked, and then mostly changed measuring tape
+### 1. Height rose, peaked, and then the measuring tape changed
 
 Mean listed height went from **78.45 in** in 1980-81 to
 **78.57 in** in 2025-26, peaking at **79.37 in** in
@@ -401,42 +428,59 @@ Decomposing the 0.805 in decline from 2002-03 to
 |---|---|---|
 | 2002-03 → 2018-19 | **-0.353 in** | gradual, over 16 seasons |
 | 2018-19 → 2019-20 | **-0.606 in** | **one season** |
-| 2019-20 → 2025-26 | **+0.154 in** | flat to slightly rising |
+| 2019-20 → 2025-26 | **+0.154 in** | net change since the rule; re-listings and roster turnover mixed |
 
-That single 2019-20 step is **75% of the
-entire decline**, and it is the largest year-over-year move in all
-46 seasons: 2.3× the next-largest drop
+That single 2019-20 step equals **75% of the
+net decline** from 2002-03 to 2025-26 (95% <abbr title="Confidence interval.">CI</abbr> 42% to 169%,
+players resampled; above 100% would mean the step exceeds the net decline). The
+interval is wide because the net decline itself is uncertain
+(95% <abbr title="Confidence interval.">CI</abbr> [-1.25 in, -0.37 in]). The share also moves with the end season:
+for end seasons 2019-20 through 2025-26 it runs from
+51% (2021-22) to
+75% (2025-26)
+(`output/step_share_python.csv`). In the observed means, the step is larger than the whole
+16-season drift before it, and it is the largest year-over-year move in all
+46 seasons, 2.3× the next-largest drop
 (-0.258 in, 2017-18).
 
-2019-20 is exactly when the NBA began requiring measured heights without
-shoes. The league did not get shorter that summer; the ruler changed. Players have
-been *slightly taller* since.
+2019-20 is when the NBA began requiring heights measured without shoes
+(league reporting at the time; this repo commits no source for the rule). The
+within-player check below shows the step happened inside the same players, so it
+was a change in listings, not in who plays; tying it to that rule rests on the
+timing. Mean listed height has moved **+0.154 in** since 2019-20 (95% <abbr title="Confidence interval.">CI</abbr> [-0.17, +0.48], players resampled; not distinguishable from zero in this data). That change mixes re-listings of returning players (the waves below) with changes in who is rostered, and this study does not separate the two.
 
-Two further checks pin that attribution down:
+Two further checks:
 
-- **Modelled, not eyeballed.** A regime-aware model (piecewise trend, knots at
-  1990 and 2002, plus a level-shift term at 2019) estimates the rule-change step
-  at **-0.623 in** (95% <abbr title="Confidence interval.">CI</abbr> [-0.790, -0.456]).
-  Fitting the shift explicitly also stops the break from contaminating the trend
-  slopes on either side of it.
-- **Within-player, so roster turnover cannot explain it.** Among the
+- **Within the same players (the primary estimate of the step).** Among the
   **388** players rostered in both 2018-19 and 2019-20,
-  **55%** got shorter on paper, with a mean change of
-  **-0.57 in**, against a typical offseason, where the median
-  share of continuing players whose listed height changes downward is
-  **0%**. The same players, measured two ways, account for
-  essentially the whole aggregate step.
-- **The 2019 break has echoes.** The next-largest within-player churn years are
-  both immediately after the rule change (2021-22 → 2022-23: 26% changed (net +0.08 in); 2024-25 → 2025-26: 32% changed (net -0.03 in)), consistent with
-  follow-on re-measurements and corrections trickling in, the 2021-22 wave
-  skewing *upward*. No other offseason since 1980 exceeds 18%. Any
-  within-player analysis spanning 2019-2023 is looking at a settling process,
-  not a stable series.
+  **55%** were listed shorter, with a mean change of
+  **-0.57 in** per player (95% <abbr title="Confidence interval.">CI</abbr> [-0.64, -0.49], players
+  resampled). That is 71% of the net decline
+  (95% <abbr title="Confidence interval.">CI</abbr> 45% to 153%), and 94% of the aggregate step if new
+  entrants carry the same offset as returning players (an assumption, not tested here).
+  In a typical offseason (1993-94 → 1994-95 through
+  2017-18 → 2018-19), the median share of returning
+  players listed shorter is **0.6%**.
+- **Regime model (a cross-check).** A piecewise trend with knots at 1990 and 2002,
+  plus a level-shift term at 2019, estimates the step at **-0.623 in**
+  (95% <abbr title="Confidence interval.">CI</abbr> [-0.790, -0.456]). The knots were chosen after
+  looking at the series, the model holds the post-2002 slope fixed through
+  2025-26, and season-to-season residuals are correlated; the interval
+  reflects none of these, so read it as too narrow. A knot-grid and placebo-year
+  sensitivity check is not yet in this repo.
+- **Re-listing waves after the rule.** The next-largest within-player churn years are
+  2021-22 → 2022-23 (3 offseasons after the rule change): 26% of returning players re-listed, net +0.08 in; 2024-25 → 2025-26 (6 offseasons after the rule change): 32% of returning players re-listed, net -0.03 in. No other offseason since 1980-81 exceeds
+  18%. Re-listing continued through 2024-25 →
+  2025-26, so a within-player comparison that spans
+  2019-20 to 2025-26 crosses these waves.
+
+**Data note.** In every season pair from 1980-81 → 1981-82 through 1992-93 → 1993-94 (13 pairs), no returning player's listed height or listed weight changed (`output/listing_changes_python.csv`). Real season listings do not hold every weight fixed, so the roster archive most likely stores one value per player for those seasons (a hypothesis, not checked against period rosters). Those pairs are left out of the typical-offseason baseline, and heights before 1993-94 are whatever single value the archive kept.
 
 The defensible claim is narrow: heights rose into the early 2000s, drifted down
-modestly through the 2010s (-0.353 in over 16 seasons), and have been
-stable since. Anyone quoting the raw peak-to-today number as a basketball trend is
-quoting a measurement change.
+modestly through the 2010s (-0.353 in over 16 seasons), stepped
+down at the 2019-20 listing change, and have moved +0.154 in since, a
+change this study does not split into re-listing and roster turnover. Anyone quoting the
+raw peak-to-today number as a basketball trend is quoting mostly a measurement change.
 
 ### 2. Number conventions loosened
 
@@ -446,8 +490,8 @@ Players wearing 0 or 00 went from **0.7%** to **5.6%**.
 ### 3. The jersey/height link has weakened
 
 The per-season correlation between jersey number and listed height moved from
-**+0.442** to **+0.169**, trending **-0.00875 per season**
-(p < 0.0001). A bootstrap of the change between the first and last five seasons puts it at **-0.300** (95% <abbr title="Confidence interval.">CI</abbr> [-0.350, -0.245], 2,000 resamples). The interval excludes zero, so the weakening is not an artifact of sampling.
+**+0.442** in 1980-81 to **+0.169** in 2025-26,
+trending **-0.00875 per season** (p < 0.0001). That p-value treats the 46 season values as independent, which they are not, so it overstates the evidence. The better guide is the change between the first five and last five seasons, **-0.300** (95% <abbr title="Confidence interval.">CI</abbr> [-0.396, -0.201], 2,000 bootstrap resamples of players, 537 and 877 players, each player's seasons kept together). The interval excludes zero, so the weakening is larger than sampling noise in these rosters.
 
 Interpretation, with the caveat from limitation 5: the old convention of big men in
 the 50s and guards in single digits has decayed. Whether that is looser number

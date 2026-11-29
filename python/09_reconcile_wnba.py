@@ -5,7 +5,8 @@ shares by window and by class) are compared row by row on their keys: every
 key must exist in both, every count must match exactly, and every value must
 agree to 1e-9. Bootstrap tables use different RNGs in each language, so they
 are compared by equal group sizes, an equal observed statistic (1e-9), and
-overlapping 95% intervals. Exit code is non-zero on any mismatch.
+95% interval endpoints that agree within a stated tolerance (TOL_BOOT_*
+below). Exit code is non-zero on any mismatch.
 
 Run:  python python/09_reconcile_wnba.py
 """
@@ -19,6 +20,15 @@ import polars as pl
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "output" / "wnba"
 TOL = 1e-9
+# Bootstrap draws cannot match across RNGs. Point estimates (observed values)
+# must agree to TOL; each interval endpoint within
+# max(TOL_BOOT_ABS, TOL_BOOT_REL * |endpoint|).
+TOL_BOOT_ABS = 0.02
+TOL_BOOT_REL = 0.05
+# The rookie contrasts rest on groups as small as 28 players, so the Monte
+# Carlo error of a 2,000-draw endpoint is larger: 0.03 (3 percentage points)
+# there, against intervals 15 to 50 points wide.
+TOL_BOOT_ABS_BY_STEM = {"era_bootstrap": TOL_BOOT_ABS, "rookie_bootstrap": 0.03}
 
 # table stem -> (key columns, exact-match columns, tolerance columns)
 TABLES = {
@@ -35,8 +45,9 @@ TABLES = {
 # bootstrap stem -> (key columns, exact-match columns, tolerance columns)
 BOOTS = {
     "era_bootstrap": (["league", "quantity"],
-                      ["first_lo", "first_hi", "last_lo", "last_hi", "reps", "n_first", "n_last"],
-                      ["cor_first5", "cor_last5", "observed"]),
+                      ["unit", "first_lo", "first_hi", "last_lo", "last_hi", "reps", "n_first",
+                       "n_last", "players_first", "players_last"],
+                      ["cor_first5", "cor_last5", "observed", "estimate"]),
     "rookie_bootstrap": (["league", "contrast"],
                          ["group", "pre_window", "control", "n_pre", "n_exposed",
                           "n_ctrl_pre", "n_ctrl_exposed", "reps"], ["observed"]),
@@ -95,7 +106,9 @@ def compare_boot(stem: str, keys: list[str], exact: list[str], tol: list[str]) -
     ok, _ = compare(stem, keys, exact, tol)
     r, p = read(stem, "r"), read(stem, "python")
     m = r.join(p, on=keys, how="inner", suffix="_py")
-    print(f"\n{stem} (different RNGs: intervals compared for overlap):")
+    tol_abs = TOL_BOOT_ABS_BY_STEM[stem]
+    print(f"\n{stem} (different RNGs: endpoints within max({tol_abs:g}, "
+          f"{TOL_BOOT_REL:.0%} of the endpoint)):")
     for row in m.iter_rows(named=True):
         label = " ".join(str(row[k]) for k in keys)
         if row["ci_lo"] is None and row["ci_lo_py"] is None:
@@ -105,11 +118,13 @@ def compare_boot(stem: str, keys: list[str], exact: list[str], tol: list[str]) -
             print(f"  {label}: interval in only one implementation; FAIL")
             ok = False
             continue
-        overlap = row["ci_lo"] <= row["ci_hi_py"] and row["ci_lo_py"] <= row["ci_hi"]
-        ok = ok and overlap
+        close = all(abs(row[c] - row[f"{c}_py"])
+                    <= max(tol_abs, TOL_BOOT_REL * abs(row[f"{c}_py"]))
+                    for c in ("ci_lo", "ci_hi"))
+        ok = ok and close
         print(f"  {label}: R [{row['ci_lo']:+.4f}, {row['ci_hi']:+.4f}]  "
               f"Python [{row['ci_lo_py']:+.4f}, {row['ci_hi_py']:+.4f}]  "
-              f"{'PASS' if overlap else 'FAIL'}")
+              f"{'PASS' if close else 'FAIL'}")
     return ok
 
 

@@ -8,8 +8,18 @@ Outputs:
     output/results_python.csv     season-level metrics
     output/models_python.csv      fitted model coefficients
     output/bootstrap_python.csv   bootstrap CI for the era change in correlation
+                                  (players resampled)
+    output/within_player_python.csv      within-player change, every season pair
+    output/listing_changes_python.csv    share of returning players whose listed
+                                         height and weight changed, every pair
+    output/step_share_python.csv         the 2019-20 step as a share of the
+                                         net post-peak decline, per end season
+    output/decomposition_bootstrap_python.csv  player-resampled intervals for
+                                         the step, the decline, and their shares
     figures/*_py.png              static figures
     figures/*_py.html             interactive versions (hover tooltips)
+
+Run:  python python/03_analysis.py [--no-figures]
 
 statsmodels is used for the weighted regressions; there is no polars-native
 equivalent, and it is what gives standard errors and confidence intervals
@@ -83,6 +93,7 @@ def load_players() -> pl.DataFrame:
             parse_height_expr("HEIGHT"),
             pl.col("NUM").fill_null("").str.strip_chars().alias("jersey_raw"),
             pl.col("POSITION").fill_null("").str.slice(0, 1).alias("position_group"),
+            pl.col("WEIGHT").cast(pl.Float64, strict=False).alias("weight_lb"),
         )
         .with_columns(
             pl.col("jersey_raw").cast(pl.Float64, strict=False).alias("jersey_num")
@@ -187,11 +198,12 @@ def within_player_changes(players: pl.DataFrame) -> pl.DataFrame:
 
     This is the composition-free check on the 2019-20 measurement step: the
     aggregate mean can move because WHO plays changed, but a continuing player's
-    listed height only moves when the measurement itself does. In the median
-    offseason ~2% of continuing players' listed heights change (no other
-    offseason since 1980 exceeds 27%, and most sit under 5%); if the rule
+    listed height only moves when the measurement itself does. If the rule
     change is real it should show up as a majority of continuing players
-    'shrinking' in a single offseason.
+    'shrinking' in a single offseason. The typical-offseason baseline and the
+    later re-listing waves are read from this table by 05_findings.py; no
+    share is fixed in this docstring, because the table changes as seasons
+    are added.
     """
     seasons = players["season_start"].unique().sort().to_list()
     rows = []
@@ -213,36 +225,184 @@ def within_player_changes(players: pl.DataFrame) -> pl.DataFrame:
     return pl.DataFrame(rows)
 
 
+def listing_changes(players: pl.DataFrame) -> pl.DataFrame:
+    """Share of returning players whose listed height, and listed weight,
+    changed between consecutive seasons.
+
+    A season pair in which no returning player's height AND no returning
+    player's weight changed is not a real offseason: real listings do not
+    hold every weight fixed. Those pairs show where the roster archive stores
+    one value per player instead of the season's listing, and 05_findings.py
+    leaves them out of the typical-offseason baseline.
+    """
+    seasons = players["season_start"].unique().sort().to_list()
+    rows = []
+    for s0, s1 in zip(seasons, seasons[1:]):
+        a = players.filter(pl.col("season_start") == s0).select(
+            "PLAYER_ID", h0="height_in", w0="weight_lb")
+        b = players.filter(pl.col("season_start") == s1).select(
+            "PLAYER_ID", h1="height_in", w1="weight_lb")
+        j = a.join(b, on="PLAYER_ID", how="inner")
+        if j.height == 0:
+            continue
+        jw = j.drop_nulls(["w0", "w1"])
+        rows.append({
+            "pair_start": s0,
+            "n_matched": j.height,
+            "share_height_changed": float((j["h1"] != j["h0"]).mean()),
+            "n_weight": jw.height,
+            "share_weight_changed": (float((jw["w1"] != jw["w0"]).mean())
+                                     if jw.height else None),
+        })
+    return pl.DataFrame(rows)
+
+
+def _cor_from_sums(s: np.ndarray) -> float:
+    """Pearson r from summed (n, x, y, xx, yy, xy)."""
+    n, x, y, xx, yy, xy = s
+    sxy = xy - x * y / n
+    sxx = xx - x * x / n
+    syy = yy - y * y / n
+    return float(sxy / np.sqrt(sxx * syy))
+
+
+def player_sums(rows: pl.DataFrame) -> np.ndarray:
+    """One row per player: n, sum x, sum y, sum xx, sum yy, sum xy, with
+    x = jersey number and y = listed height, in PLAYER_ID order."""
+    g = (rows.group_by("PLAYER_ID")
+         .agg(n=pl.len().cast(pl.Float64),
+              x=pl.col("jersey_num").sum(), y=pl.col("height_in").sum(),
+              xx=(pl.col("jersey_num") ** 2).sum(), yy=(pl.col("height_in") ** 2).sum(),
+              xy=(pl.col("jersey_num") * pl.col("height_in")).sum())
+         .sort("PLAYER_ID"))
+    return g.select("n", "x", "y", "xx", "yy", "xy").to_numpy()
+
+
 def era_bootstrap(players: pl.DataFrame, reps: int = 2000, seed: int = 2026) -> pl.DataFrame | None:
-    """Bootstrap the change in jersey/height correlation, last 5 vs first 5 seasons."""
+    """Change in jersey/height correlation, last 5 minus first 5 seasons.
+
+    The interval resamples PLAYERS, not player-seasons: a player drawn into a
+    window brings all of his seasons in that window, because one player's
+    seasons share a number and a height and are not independent. Each window
+    is resampled on its own. The point estimate is the observed change on the
+    full data, not the mean of the draws.
+    """
     numbered = players.filter(pl.col("jersey_num").is_not_null())
     seasons = numbered["season_start"].unique().sort().to_list()
     if len(seasons) < 12:
         print("Fewer than 12 seasons available; skipping era bootstrap.")
         return None
 
-    a = numbered.filter(pl.col("season_start").is_in(seasons[:5])).select(
-        "jersey_num", "height_in").to_numpy()
-    b = numbered.filter(pl.col("season_start").is_in(seasons[-5:])).select(
-        "jersey_num", "height_in").to_numpy()
-    if len(a) < 30 or len(b) < 30:
+    a_rows = numbered.filter(pl.col("season_start").is_in(seasons[:5]))
+    b_rows = numbered.filter(pl.col("season_start").is_in(seasons[-5:]))
+    if a_rows.height < 30 or b_rows.height < 30:
         return None
+    a, b = player_sums(a_rows), player_sums(b_rows)
+    cor_a, cor_b = _cor_from_sums(a.sum(axis=0)), _cor_from_sums(b.sum(axis=0))
 
     rng = np.random.default_rng(seed)
     diffs = np.empty(reps)
     for i in range(reps):
-        ia = rng.integers(0, len(a), len(a))
-        ib = rng.integers(0, len(b), len(b))
-        diffs[i] = (np.corrcoef(b[ib, 0], b[ib, 1])[0, 1]
-                    - np.corrcoef(a[ia, 0], a[ia, 1])[0, 1])
+        wa = np.bincount(rng.integers(0, len(a), len(a)), minlength=len(a))
+        wb = np.bincount(rng.integers(0, len(b), len(b)), minlength=len(b))
+        diffs[i] = _cor_from_sums(wb @ b) - _cor_from_sums(wa @ a)
 
     lo, hi = np.quantile(diffs, [0.025, 0.975])
-    print(f"Bootstrap correlation change: {diffs.mean():.3f} [{lo:.3f}, {hi:.3f}]")
+    print(f"Bootstrap correlation change (players resampled): {cor_b - cor_a:.3f} "
+          f"[{lo:.3f}, {hi:.3f}]")
     return pl.DataFrame([{
-        "quantity": "cor_diff_last5_minus_first5",
-        "estimate": float(diffs.mean()), "ci_lo": float(lo), "ci_hi": float(hi),
-        "reps": reps,
+        "quantity": "cor_diff_last5_minus_first5", "unit": "player",
+        "first_lo": seasons[0], "first_hi": seasons[4],
+        "last_lo": seasons[-5], "last_hi": seasons[-1],
+        "cor_first5": cor_a, "cor_last5": cor_b,
+        "estimate": cor_b - cor_a, "boot_mean": float(diffs.mean()),
+        "ci_lo": float(lo), "ci_hi": float(hi), "reps": reps,
+        "n_first": a_rows.height, "n_last": b_rows.height,
+        "players_first": len(a), "players_last": len(b),
     }])
+
+
+STEP_SEASON = 2019   # first season under the measured-without-shoes listing rule
+
+
+def decomposition_inputs(players: pl.DataFrame) -> tuple[int, int, pl.DataFrame]:
+    """Peak season, last season, and a wide table of listed height per player
+    in the four seasons the decomposition uses (peak, the season before the
+    rule, the rule season, the last season); null where a player is absent."""
+    means = players.group_by("season_start").agg(m=pl.col("height_in").mean())
+    peak = int(means.sort(["m", "season_start"], descending=[True, False])["season_start"][0])
+    last = int(players["season_start"].max())
+    keep = [peak, STEP_SEASON - 1, STEP_SEASON, last]
+    wide = (players.filter(pl.col("season_start").is_in(keep))
+            .select("PLAYER_ID", "season_start", "height_in")
+            .pivot(on="season_start", index="PLAYER_ID", values="height_in")
+            .sort("PLAYER_ID"))
+    cols = [str(s) for s in keep]
+    return peak, last, wide.select("PLAYER_ID", *cols)
+
+
+def _decomposition(h: np.ndarray, w: np.ndarray) -> dict:
+    """Decomposition quantities from a players x 4 height matrix (NaN = absent;
+    columns peak, pre, rule, last) and per-player draw counts w."""
+    present = ~np.isnan(h)
+    hz = np.where(present, h, 0.0)
+    m = (w @ hz) / (w @ present)
+    both = present[:, 1] & present[:, 2]
+    delta = np.where(both, hz[:, 2] - hz[:, 1], 0.0)
+    within = (w @ delta) / (w @ both)
+    step, net = m[2] - m[1], m[3] - m[0]
+    return {"step_aggregate": step, "net_change": net, "since_rule": m[3] - m[2],
+            "step_share": step / net, "within_mean": within, "within_share": within / net}
+
+
+def height_decomposition(players: pl.DataFrame) -> pl.DataFrame:
+    """The post-peak decline split at the rule change, for every possible end
+    season from the rule season on: how large a share of the net decline the
+    one-season step is, measured on the aggregate means and within the same
+    returning players. Deterministic; reconciled with R to 1e-9."""
+    means = players.group_by("season_start").agg(m=pl.col("height_in").mean())
+    by = dict(zip(means["season_start"].to_list(), means["m"].to_list()))
+    peak = int(means.sort(["m", "season_start"], descending=[True, False])["season_start"][0])
+    step = by[STEP_SEASON] - by[STEP_SEASON - 1]
+    wp = within_player_changes(players).filter(pl.col("pair_start") == STEP_SEASON - 1)
+    within = float(wp["mean_delta"][0])
+    rows = []
+    for end in sorted(s for s in by if s >= STEP_SEASON):
+        net = by[end] - by[peak]
+        rows.append({"peak_season": peak, "end_season": end, "net_change": net,
+                     "step_aggregate": step, "step_share": step / net,
+                     "within_mean": within, "within_share": within / net})
+    return pl.DataFrame(rows)
+
+
+def decomposition_bootstrap(players: pl.DataFrame, reps: int = 10000,
+                            seed: int = 2026) -> pl.DataFrame:
+    """Intervals for the decomposition, resampling PLAYERS.
+
+    The four season means share players (388 are in both the season before
+    the rule and the rule season), so players, not player-seasons, are drawn,
+    from everyone rostered in any of the four seasons; each drawn player
+    brings his height in every one of those seasons he was rostered. The
+    peak season is held at the observed one. Point estimates are the
+    observed values on the full data.
+    """
+    peak, last, wide = decomposition_inputs(players)
+    h = wide.drop("PLAYER_ID").to_numpy().astype(float)
+    obs = _decomposition(h, np.ones(len(h)))
+    rng = np.random.default_rng(seed)
+    draws = {k: np.empty(reps) for k in obs}
+    for i in range(reps):
+        w = np.bincount(rng.integers(0, len(h), len(h)), minlength=len(h)).astype(float)
+        for k, v in _decomposition(h, w).items():
+            draws[k][i] = v
+    rows = []
+    for k, v in obs.items():
+        lo, hi = np.quantile(draws[k], [0.025, 0.975])
+        rows.append({"quantity": k, "unit": "player", "peak_season": peak,
+                     "end_season": last, "estimate": float(v),
+                     "ci_lo": float(lo), "ci_hi": float(hi), "reps": reps,
+                     "players": len(h)})
+    return pl.DataFrame(rows)
 
 
 def make_figures(players: pl.DataFrame, results: pl.DataFrame) -> None:
@@ -312,9 +472,11 @@ def make_figures(players: pl.DataFrame, results: pl.DataFrame) -> None:
             x=sub["season_start"].to_list(), y=sub["value"].to_list(), mode="lines",
             line=dict(color=colour, width=2), name=label,
             hovertemplate=f"{label} %{{x}}: %{{y:.1%}}<extra></extra>"))
-        fig.add_annotation(x=sub["season_start"][-1], y=sub["value"][-1], text=label,
-                           showarrow=False, xanchor="left", xshift=8,
-                           font=dict(color=colour, size=13))
+    # A legend below the plot replaces the end-of-line labels, which sat on the
+    # other line at phone width.
+    fig.update_layout(showlegend=True, margin=dict(b=100),
+                      legend=dict(orientation="h", x=0, xanchor="left", y=-0.2,
+                                  yanchor="top", font=dict(size=12)))
     fig.update_yaxes(tickformat=".0%")
     save(fig, "fig3_number_conventions_py")
 
@@ -333,7 +495,7 @@ def make_figures(players: pl.DataFrame, results: pl.DataFrame) -> None:
         save(fig, "fig4_jersey_height_cor_py")
 
 
-def main() -> int:
+def main(argv: list[str]) -> int:
     players = load_players()
     seasons = players["season_start"]
     print(f"Loaded {players.height:,} player-seasons across {seasons.n_unique()} seasons "
@@ -346,11 +508,21 @@ def main() -> int:
     fit_stats(results).write_csv(OUT_DIR / "models_fit_python.csv")
 
     within_player_changes(players).write_csv(OUT_DIR / "within_player_python.csv")
+    listing_changes(players).write_csv(OUT_DIR / "listing_changes_python.csv")
+    height_decomposition(players).write_csv(OUT_DIR / "step_share_python.csv")
+    decomposition_bootstrap(players).write_csv(
+        OUT_DIR / "decomposition_bootstrap_python.csv")
 
     boot = era_bootstrap(players)
     if boot is not None:
         boot.write_csv(OUT_DIR / "bootstrap_python.csv")
 
+    # --no-figures leaves the committed figures untouched (the PNG export
+    # needs a headless browser; the figure code reads the same tables).
+    if "--no-figures" in argv:
+        print(f"Python analysis complete: {seasons.n_unique()} seasons; "
+              f"wrote tables (figures skipped).")
+        return 0
     make_figures(players, results)
     print(f"Python analysis complete: {seasons.n_unique()} seasons; "
           f"wrote results, models, and 4 figures (PNG + interactive HTML).")
@@ -358,4 +530,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    import sys
+    raise SystemExit(main(sys.argv[1:]))

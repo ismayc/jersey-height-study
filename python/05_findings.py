@@ -43,6 +43,64 @@ def series(results: pl.DataFrame, metric: str) -> pl.DataFrame:
     return results.filter(pl.col("metric") == metric).drop_nulls("value").sort("season_start")
 
 
+STEP_PAIR = 2018   # pair_start of the 2018-19 -> 2019-20 offseason (the rule change)
+
+
+def ci_txt(row: dict, fmt: str = "+.2f", unit: str = "") -> str:
+    return f"95% CI [{row['ci_lo']:{fmt}}{unit}, {row['ci_hi']:{fmt}}{unit}]"
+
+
+def pct_ci(row: dict) -> str:
+    return f"95% CI {row['ci_lo']:.0%} to {row['ci_hi']:.0%}"
+
+
+def frozen_pairs(listing: pl.DataFrame) -> pl.DataFrame:
+    """The leading run of season pairs in which no returning player's listed
+    height or weight changed: the archive's one-value-per-player era."""
+    rows = []
+    for r in listing.sort("pair_start").iter_rows(named=True):
+        if r["share_height_changed"] == 0 and r["share_weight_changed"] == 0:
+            rows.append(r)
+        else:
+            break
+    return pl.DataFrame(rows, schema=listing.schema)
+
+
+def wave_sentence(waves: pl.DataFrame) -> str:
+    """Where the two largest non-rule churn years sit relative to the rule,
+    worded from the data, never from a fixed phrase."""
+    parts = []
+    for r in waves.iter_rows(named=True):
+        k = int(r["pair_start"]) - STEP_PAIR
+        where = (f"{k} offseason{'s' if k != 1 else ''} after the rule change" if k > 0
+                 else f"{-k} offseason{'s' if k != -1 else ''} before it")
+        parts.append(
+            f"{fmt_season(int(r['pair_start']))} → {fmt_season(int(r['pair_start']) + 1)} "
+            f"({where}): {r['share_changed']:.0%} of returning players re-listed, "
+            f"net {r['mean_delta']:+.2f} in")
+    return "; ".join(parts)
+
+
+def decomposition() -> dict:
+    """Everything the headline, limitations, and Finding 1 say about the
+    2019-20 step, read from output/ so the three cannot disagree."""
+    results = pl.read_csv(OUT / "results_python.csv")
+    height = series(results, "mean_height_in")
+    by_year = dict(zip(height["season_start"].to_list(), height["value"].to_list()))
+    share = pl.read_csv(OUT / "step_share_python.csv").sort("end_season")
+    boot = {r["quantity"]: r for r in
+            pl.read_csv(OUT / "decomposition_bootstrap_python.csv").iter_rows(named=True)}
+    lo_row = share.sort("step_share").row(0, named=True)
+    hi_row = share.sort("step_share", descending=True).row(0, named=True)
+    peak = int(share["peak_season"][0])
+    return {
+        "by_year": by_year, "peak": peak, "share": share, "boot": boot,
+        "drift": by_year[STEP_PAIR] - by_year[peak], "drift_seasons": STEP_PAIR - peak,
+        "share_lo": lo_row, "share_hi": hi_row,
+        "first_end": int(share["end_season"][0]), "last_end": int(share["end_season"][-1]),
+    }
+
+
 def build() -> str:
     results = pl.read_csv(OUT / "results_python.csv")
     models = pl.read_csv(OUT / "models_python.csv")
@@ -88,16 +146,46 @@ def build() -> str:
     wp = (pl.read_csv(OUT / "within_player_python.csv").sort("pair_start")
           .with_columns(share_changed=pl.col("share_shrunk") + pl.col("share_grew")))
     wp2018 = wp.filter(pl.col("pair_start") == 2018).row(0, named=True)
-    wp_other = wp.filter(pl.col("pair_start") != 2018)
-    typical_shrunk = float(wp_other["share_shrunk"].median())
-    # Secondary re-measurement waves: the largest churn years besides 2018.
-    waves = wp_other.sort("share_changed", descending=True).head(2).sort("pair_start")
-    wave_txt = "; ".join(
-        f"{fmt_season(int(r['pair_start']))} → {fmt_season(int(r['pair_start']) + 1)}: "
-        f"{r['share_changed']:.0%} changed (net {r['mean_delta']:+.2f} in)"
-        for r in waves.iter_rows(named=True))
-    rest_max = float(wp_other.sort("share_changed", descending=True)
-                     ["share_changed"][2])
+    wp_other = wp.filter(pl.col("pair_start") != STEP_PAIR)
+    # The archive stores one height and weight per player for the earliest
+    # pairs; those are not real offseasons, so the baseline starts after them.
+    listing = pl.read_csv(OUT / "listing_changes_python.csv")
+    frozen = frozen_pairs(listing)
+    base_from = (int(frozen["pair_start"].max()) + 1) if frozen.height else int(wp["pair_start"].min())
+    baseline = wp.filter(pl.col("pair_start").is_between(base_from, STEP_PAIR - 1))
+    typical_shrunk = float(baseline["share_shrunk"].median())
+    if frozen.height:
+        frozen_txt = (
+            f"**Data note.** In every season pair from {fmt_season(int(frozen['pair_start'].min()))} → "
+            f"{fmt_season(int(frozen['pair_start'].min()) + 1)} through "
+            f"{fmt_season(int(frozen['pair_start'].max()))} → {fmt_season(int(frozen['pair_start'].max()) + 1)} "
+            f"({frozen.height} pairs), no returning player's listed height or listed weight "
+            f"changed (`output/listing_changes_python.csv`). Real season listings do not hold "
+            f"every weight fixed, so the roster archive most likely stores one value per player "
+            f"for those seasons (a hypothesis, not checked against period rosters). Those pairs "
+            f"are left out of the typical-offseason baseline, and heights before "
+            f"{fmt_season(int(frozen['pair_start'].max()) + 1)} are whatever single value the "
+            f"archive kept.")
+    else:
+        frozen_txt = ""
+    # Secondary re-listing waves: the largest churn years besides the rule pair.
+    ranked = wp_other.sort("share_changed", descending=True)
+    waves = ranked.head(2).sort("pair_start")
+    wave_txt = wave_sentence(waves)
+    rest_max = float(ranked["share_changed"][2])
+    last_pair = int(wp["pair_start"].max())
+
+    dc = decomposition()
+    db = dc["boot"]
+    since_row = db["since_rule"]
+    since_zero = since_row["ci_lo"] <= 0 <= since_row["ci_hi"]
+    since_txt = (
+        f"Mean listed height has moved **{since_row['estimate']:+.3f} in** since "
+        f"{fmt_season(STEP_PAIR + 1)} ({ci_txt(since_row, '+.2f')}, players resampled"
+        + ("; not distinguishable from zero in this data" if since_zero else "")
+        + "). That change mixes re-listings of returning players (the waves below) with "
+          "changes in who is rostered, and this study does not separate the two.")
+    within_of_step = wp2018["mean_delta"] / (d2019 - d2018)
 
     cm = models.filter(pl.col("model") == "jersey_height_cor_trend")
     cor_slope = float(cm.filter(pl.col("term") == "season_start")["estimate"][0])
@@ -114,12 +202,17 @@ def build() -> str:
     if boot_path.exists():
         b = pl.read_csv(boot_path).row(0, named=True)
         boot_line = (
-            f"A bootstrap of the change between the first and last five seasons puts it at "
-            f"**{b['estimate']:+.3f}** (95% CI [{b['ci_lo']:+.3f}, {b['ci_hi']:+.3f}], "
-            f"{int(b['reps']):,} resamples). "
-            + ("The interval excludes zero, so the weakening is not an artifact of sampling."
+            f"That p-value treats the {cor.height} season values as independent, which "
+            f"they are not, so it overstates the evidence. The better guide is the change "
+            f"between the first five and last five seasons, **{b['estimate']:+.3f}** "
+            f"(95% CI [{b['ci_lo']:+.3f}, {b['ci_hi']:+.3f}], {int(b['reps']):,} bootstrap "
+            f"resamples of players, {int(b['players_first'])} and {int(b['players_last'])} "
+            f"players, each player's seasons kept together). "
+            + ("The interval excludes zero, so the weakening is larger than sampling noise "
+               "in these rosters."
                if b["ci_hi"] < 0 or b["ci_lo"] > 0 else
-               "The interval includes zero, so this analysis cannot claim the change is real.")
+               "The interval includes zero, so the change is not distinguishable from zero "
+               "in this data.")
         )
 
     # Validation check: number 6 was retired league-wide ahead of 2022-23. Existing
@@ -152,7 +245,7 @@ def build() -> str:
 Covering {fmt_season(first_season)} through {fmt_season(last_season)}. Every number
 below is generated by `python/05_findings.py` from `output/`, not typed by hand.
 
-### 1. Height rose, peaked, and then mostly changed measuring tape
+### 1. Height rose, peaked, and then the measuring tape changed
 
 Mean listed height went from **{h_first:.2f} in** in {fmt_season(first_season)} to
 **{h_last:.2f} in** in {fmt_season(last_season)}, peaking at **{peak_val:.2f} in** in
@@ -165,44 +258,61 @@ Decomposing the {d2002 - d2024:.3f} in decline from {fmt_season(peak_season)} to
 
 | Period | Change | Note |
 |---|---|---|
-| {fmt_season(peak_season)} → {fmt_season(2018)} | **{d2018 - d2002:+.3f} in** | gradual, over 16 seasons |
+| {fmt_season(peak_season)} → {fmt_season(2018)} | **{d2018 - d2002:+.3f} in** | gradual, over {dc['drift_seasons']} seasons |
 | {fmt_season(2018)} → {fmt_season(2019)} | **{d2019 - d2018:+.3f} in** | **one season** |
-| {fmt_season(2019)} → {fmt_season(last_season)} | **{d2024 - d2019:+.3f} in** | flat to slightly rising |
+| {fmt_season(2019)} → {fmt_season(last_season)} | **{d2024 - d2019:+.3f} in** | net change since the rule; re-listings and roster turnover mixed |
 
-That single {fmt_season(2019)} step is **{abs(d2019 - d2018) / abs(d2024 - d2002):.0%} of the
-entire decline**, and it is the largest year-over-year move in all
-{n_seasons} seasons: {abs(d2019 - d2018) / abs(second_drop):.1f}× the next-largest drop
+That single {fmt_season(2019)} step equals **{abs(d2019 - d2018) / abs(d2024 - d2002):.0%} of the
+net decline** from {fmt_season(peak_season)} to {fmt_season(last_season)} ({pct_ci(db['step_share'])},
+players resampled; above 100% would mean the step exceeds the net decline). The
+interval is wide because the net decline itself is uncertain
+({ci_txt(db['net_change'], '+.2f', ' in')}). The share also moves with the end season:
+for end seasons {fmt_season(dc['first_end'])} through {fmt_season(dc['last_end'])} it runs from
+{dc['share_lo']['step_share']:.0%} ({fmt_season(int(dc['share_lo']['end_season']))}) to
+{dc['share_hi']['step_share']:.0%} ({fmt_season(int(dc['share_hi']['end_season']))})
+(`output/step_share_python.csv`). In the observed means, the step is larger than the whole
+{dc['drift_seasons']}-season drift before it, and it is the largest year-over-year move in all
+{n_seasons} seasons, {abs(d2019 - d2018) / abs(second_drop):.1f}× the next-largest drop
 ({second_drop:+.3f} in, {fmt_season(second_year)}).
 
-{fmt_season(2019)} is exactly when the NBA began requiring measured heights without
-shoes. The league did not get shorter that summer; the ruler changed. Players have
-been *slightly taller* since.
+{fmt_season(2019)} is when the NBA began requiring heights measured without shoes
+(league reporting at the time; this repo commits no source for the rule). The
+within-player check below shows the step happened inside the same players, so it
+was a change in listings, not in who plays; tying it to that rule rests on the
+timing. {since_txt}
 
-Two further checks pin that attribution down:
+Two further checks:
 
-- **Modelled, not eyeballed.** A regime-aware model (piecewise trend, knots at
-  1990 and 2002, plus a level-shift term at 2019) estimates the rule-change step
-  at **{shift['estimate']:+.3f} in** (95% CI [{shift['conf.low']:+.3f}, {shift['conf.high']:+.3f}]).
-  Fitting the shift explicitly also stops the break from contaminating the trend
-  slopes on either side of it.
-- **Within-player, so roster turnover cannot explain it.** Among the
+- **Within the same players (the primary estimate of the step).** Among the
   **{wp2018['n_matched']}** players rostered in both {fmt_season(2018)} and {fmt_season(2019)},
-  **{wp2018['share_shrunk']:.0%}** got shorter on paper, with a mean change of
-  **{wp2018['mean_delta']:+.2f} in**, against a typical offseason, where the median
-  share of continuing players whose listed height changes downward is
-  **{typical_shrunk:.0%}**. The same players, measured two ways, account for
-  essentially the whole aggregate step.
-- **The 2019 break has echoes.** The next-largest within-player churn years are
-  both immediately after the rule change ({wave_txt}), consistent with
-  follow-on re-measurements and corrections trickling in, the 2021-22 wave
-  skewing *upward*. No other offseason since 1980 exceeds {rest_max:.0%}. Any
-  within-player analysis spanning 2019-2023 is looking at a settling process,
-  not a stable series.
+  **{wp2018['share_shrunk']:.0%}** were listed shorter, with a mean change of
+  **{wp2018['mean_delta']:+.2f} in** per player ({ci_txt(db['within_mean'], '+.2f')}, players
+  resampled). That is {db['within_share']['estimate']:.0%} of the net decline
+  ({pct_ci(db['within_share'])}), and {within_of_step:.0%} of the aggregate step if new
+  entrants carry the same offset as returning players (an assumption, not tested here).
+  In a typical offseason ({fmt_season(base_from)} → {fmt_season(base_from + 1)} through
+  {fmt_season(STEP_PAIR - 1)} → {fmt_season(STEP_PAIR)}), the median share of returning
+  players listed shorter is **{typical_shrunk:.1%}**.
+- **Regime model (a cross-check).** A piecewise trend with knots at 1990 and 2002,
+  plus a level-shift term at 2019, estimates the step at **{shift['estimate']:+.3f} in**
+  (95% CI [{shift['conf.low']:+.3f}, {shift['conf.high']:+.3f}]). The knots were chosen after
+  looking at the series, the model holds the post-2002 slope fixed through
+  {fmt_season(last_season)}, and season-to-season residuals are correlated; the interval
+  reflects none of these, so read it as too narrow. A knot-grid and placebo-year
+  sensitivity check is not yet in this repo.
+- **Re-listing waves after the rule.** The next-largest within-player churn years are
+  {wave_txt}. No other offseason since {fmt_season(int(wp['pair_start'].min()))} exceeds
+  {rest_max:.0%}. Re-listing continued through {fmt_season(last_pair)} →
+  {fmt_season(last_pair + 1)}, so a within-player comparison that spans
+  {fmt_season(STEP_PAIR + 1)} to {fmt_season(last_season)} crosses these waves.
+
+{frozen_txt}
 
 The defensible claim is narrow: heights rose into the early 2000s, drifted down
-modestly through the 2010s ({d2018 - d2002:+.3f} in over 16 seasons), and have been
-stable since. Anyone quoting the raw peak-to-today number as a basketball trend is
-quoting a measurement change.
+modestly through the 2010s ({d2018 - d2002:+.3f} in over {dc['drift_seasons']} seasons), stepped
+down at the {fmt_season(2019)} listing change, and have moved {d2024 - d2019:+.3f} in since, a
+change this study does not split into re-listing and roster turnover. Anyone quoting the
+raw peak-to-today number as a basketball trend is quoting mostly a measurement change.
 
 ### 2. Number conventions loosened
 
@@ -212,8 +322,8 @@ Players wearing 0 or 00 went from **{z_first:.1%}** to **{z_last:.1%}**.
 ### 3. The jersey/height link has weakened
 
 The per-season correlation between jersey number and listed height moved from
-**{cor_first:+.3f}** to **{cor_last:+.3f}**, trending **{cor_slope:+.5f} per season**
-({p_text}). {boot_line}
+**{cor_first:+.3f}** in {fmt_season(first_season)} to **{cor_last:+.3f}** in {fmt_season(last_season)},
+trending **{cor_slope:+.5f} per season** ({p_text}). {boot_line}
 
 Interpretation, with the caveat from limitation 5: the old convention of big men in
 the 50s and guards in single digits has decayed. Whether that is looser number
@@ -264,21 +374,37 @@ def build_regions() -> dict[str, str]:
         nbs["season_start"][-1])
     peak00 = nbs.sort("share_0_00", descending=True).row(0, named=True)
 
+    dc = decomposition()
+    db = dc["boot"]
+    wpb = db["within_mean"]
+    n_analyzed = int(height["n"].sum())
+    n_within = int(pl.read_csv(OUT / "within_player_python.csv")
+                   .filter(pl.col("pair_start") == STEP_PAIR)["n_matched"][0])
     headline = f"""
-**Headline:** across {n_seasons} seasons and {n_player_seasons:,} player-seasons, the correlation
-between jersey number and listed height collapsed from **{cor_first:+.2f}** to a low
-of **{cor_min:+.2f}** in {fmt_season(cor_min_season)} (**{cor_last:+.2f}** in {fmt_season(last_season)}). Big men no longer
-monopolize the high numbers. Heights look like they peaked in {fmt_season(peak_season)} and
-fell sharply, but **{step_share:.0%} of that decline is a single {fmt_season(2019)} rule change**
-requiring measured heights without shoes, not a change in who plays.
-Separating those two is the main analytical result. Full numbers in
-*Findings* below.
+**Headline:** across {n_seasons} seasons and {n_analyzed:,} player-seasons ({n_player_seasons:,}
+roster rows before cleaning), the correlation between jersey number and listed height
+fell from **{cor_first:+.2f}** in {fmt_season(int(cor['season_start'][0]))} to **{cor_last:+.2f}** in {fmt_season(last_season)}
+(its low, {cor_min:+.2f}, was in {fmt_season(cor_min_season)}). Big men no longer monopolize the
+high numbers. Mean listed height peaked in {fmt_season(peak_season)} and fell, and much of the
+fall is one offseason: the {fmt_season(2019)} step, when the league began listing heights
+measured without shoes, was **{step:+.2f} in**, larger than the whole
+{dc['drift_seasons']}-season drift before it ({dc['drift']:+.2f} in). Within the same
+{n_within} returning players the step was **{wpb['estimate']:+.2f} in** per player
+({ci_txt(wpb, '+.2f')}), so it is a change in listings, not in who plays. As a share
+of the net decline from {fmt_season(peak_season)} to {fmt_season(last_season)}, the step is
+{step_share:.0%} ({db['within_share']['estimate']:.0%} within players); that share moves with the
+end season ({dc['share_lo']['step_share']:.0%} to {dc['share_hi']['step_share']:.0%} for end
+seasons {fmt_season(dc['first_end'])} to {fmt_season(dc['last_end'])}) and its interval is wide
+({pct_ci(db['step_share'])}). Full numbers in *Findings* below.
 """
 
     limitations = f"""It is **visible in the data as
    a {step:+.2f} in single-season step**, the largest year-over-year move in
    the entire {n_seasons}-season series and {ratio:.1f}× the next-largest drop. It
-   accounts for {step_share:.0%} of the apparent post-{peak_season} decline."""
+   equals {step_share:.0%} of the net decline from {fmt_season(peak_season)} to
+   {fmt_season(last_season)}, a share that moves with the end season
+   ({dc['share_lo']['step_share']:.0%} to {dc['share_hi']['step_share']:.0%}) and has a wide
+   interval (see Finding 1)."""
 
     explorer = f"""
 `python/06_number_explorer.py` adds two explorable views (gated, wired

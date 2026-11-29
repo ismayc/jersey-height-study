@@ -25,8 +25,14 @@ OUT = ROOT / "output"
 # linear-algebra backends.
 TOL_METRICS = 1e-9
 TOL_MODELS = 1e-6
-# The bootstrap uses different RNGs in each language, so it is compared as
-# overlapping intervals rather than equal numbers.
+# The bootstraps use different RNGs in each language, so draws cannot match.
+# Point estimates are the observed values on the full data and must agree to
+# TOL_METRICS. Each interval endpoint must agree within
+# max(TOL_BOOT_ABS, TOL_BOOT_REL * |endpoint|): 0.02 in on inch and
+# correlation scales, and 5% of the endpoint for the share quantities, whose
+# upper tails are long because their denominator can come near zero.
+TOL_BOOT_ABS = 0.02
+TOL_BOOT_REL = 0.05
 
 
 def compare_metrics() -> tuple[bool, pl.DataFrame]:
@@ -127,19 +133,57 @@ def compare_fit() -> tuple[bool, pl.DataFrame]:
         "model", "r_squared", "r_squared_py", "r2_diff", "n_obs", "status")
 
 
-def compare_bootstrap() -> bool:
-    fr, fp = OUT / "bootstrap_r.csv", OUT / "bootstrap_python.csv"
+def compare_table(stem: str, keys: list[str], cols: list[str]) -> tuple[bool, dict]:
+    """A deterministic table: same keys in both, every column within TOL_METRICS."""
+    r = pl.read_csv(OUT / f"{stem}_r.csv")
+    p = pl.read_csv(OUT / f"{stem}_python.csv")
+    merged = r.join(p, on=keys, how="full", suffix="_py", coalesce=True)
+    worst = 0.0
+    nulls_ok = True
+    for c in cols:
+        nulls_ok &= merged.filter(pl.col(c).is_null() != pl.col(f"{c}_py").is_null()).height == 0
+        d = merged.select((pl.col(c).cast(pl.Float64)
+                           - pl.col(f"{c}_py").cast(pl.Float64)).abs().max()).item()
+        worst = max(worst, d or 0.0)
+    complete = r.height == p.height == merged.height and r.height > 0
+    ok = complete and nulls_ok and worst <= TOL_METRICS
+    return ok, {"check": stem, "rows": merged.height, "max_abs_diff": worst,
+                "status": "PASS" if ok else "FAIL"}
+
+
+def boot_tol(v: float) -> float:
+    return max(TOL_BOOT_ABS, TOL_BOOT_REL * abs(v))
+
+
+def compare_boot_table(stem: str, keys: list[str]) -> bool:
+    """Point estimates to TOL_METRICS; interval endpoints within boot_tol."""
+    fr, fp = OUT / f"{stem}_r.csv", OUT / f"{stem}_python.csv"
     if not (fr.exists() and fp.exists()):
-        print("\nBootstrap: skipped (not enough seasons in this run)")
+        print(f"\n{stem}: skipped (not enough seasons in this run)")
         return True
-    r = pl.read_csv(fr).row(0, named=True)
-    p = pl.read_csv(fp).row(0, named=True)
-    overlap = (r["ci_lo"] <= p["ci_hi"]) and (p["ci_lo"] <= r["ci_hi"])
-    print("\nBootstrap (different RNGs, so intervals are compared for overlap):")
-    print(f"  R:      {r['estimate']:+.4f}  [{r['ci_lo']:+.4f}, {r['ci_hi']:+.4f}]")
-    print(f"  Python: {p['estimate']:+.4f}  [{p['ci_lo']:+.4f}, {p['ci_hi']:+.4f}]")
-    print(f"  Intervals overlap: {'PASS' if overlap else 'FAIL'}")
-    return bool(overlap)
+    r, p = pl.read_csv(fr), pl.read_csv(fp)
+    m = r.join(p, on=keys, how="full", suffix="_py", coalesce=True)
+    ok = r.height == p.height == m.height and r.height > 0
+    print(f"\n{stem} (estimate to {TOL_METRICS:g}; endpoints within "
+          f"max({TOL_BOOT_ABS:g}, {TOL_BOOT_REL:.0%} of the endpoint)):")
+    for row in m.iter_rows(named=True):
+        label = " ".join(str(row[k]) for k in keys)
+        if any(row[c] is None for c in ("estimate", "estimate_py", "ci_lo", "ci_lo_py",
+                                         "ci_hi", "ci_hi_py")):
+            print(f"  {label}: missing in one implementation; FAIL")
+            ok = False
+            continue
+        est_ok = abs(row["estimate"] - row["estimate_py"]) <= TOL_METRICS
+        lo_ok = abs(row["ci_lo"] - row["ci_lo_py"]) <= boot_tol(row["ci_lo_py"])
+        hi_ok = abs(row["ci_hi"] - row["ci_hi_py"]) <= boot_tol(row["ci_hi_py"])
+        good = est_ok and lo_ok and hi_ok
+        ok = ok and good
+        print(f"  {label}: est {row['estimate_py']:+.4f} (|diff| "
+              f"{abs(row['estimate'] - row['estimate_py']):.1e})  "
+              f"R [{row['ci_lo']:+.4f}, {row['ci_hi']:+.4f}]  "
+              f"Python [{row['ci_lo_py']:+.4f}, {row['ci_hi_py']:+.4f}]  "
+              f"{'PASS' if good else 'FAIL'}")
+    return bool(ok)
 
 
 def main() -> int:
@@ -161,9 +205,23 @@ def main() -> int:
     fit_ok, fit = compare_fit()
     print(fit)
 
-    boot_ok = compare_bootstrap()
+    print(f"\nDerived tables (tolerance {TOL_METRICS:g}):")
+    tables = [
+        compare_table("listing_changes", ["pair_start"],
+                      ["n_matched", "share_height_changed", "n_weight",
+                       "share_weight_changed"]),
+        compare_table("step_share", ["peak_season", "end_season"],
+                      ["net_change", "step_aggregate", "step_share", "within_mean",
+                       "within_share"]),
+    ]
+    print(pl.DataFrame([row for _, row in tables]))
+    tables_ok = all(ok for ok, _ in tables)
 
-    all_ok = metrics_ok and wp_ok and models_ok and fit_ok and boot_ok
+    boot_ok = compare_boot_table("bootstrap", ["quantity"])
+    decomp_ok = compare_boot_table("decomposition_bootstrap", ["quantity"])
+
+    all_ok = (metrics_ok and wp_ok and models_ok and fit_ok and tables_ok
+              and boot_ok and decomp_ok)
     print("\n" + ("ALL CHECKS PASS" if all_ok else "MISMATCHES FOUND"))
     return 0 if all_ok else 1
 

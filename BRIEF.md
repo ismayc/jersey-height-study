@@ -13,16 +13,18 @@ listed height peaked in 2002-03 and is down almost an inch since.
 
 **Mostly, no.** In 2019 the league changed the rule for how heights are
 reported: measured, without shoes. That one change accounts for about
-**75% of the entire "decline."** We can prove it isn't about who's in the
+**75%** of the net "decline" since 2002-03, though that share moves with the
+season you stop at and carries wide uncertainty. It isn't about who's in the
 league: we tracked the *same 388 players* across that one offseason, and
-**55% of them "got shorter" on paper**. In a typical offseason about 2% of
-continuing players' listed heights change at all, and no other offseason since
-1980 comes close. Same players, new tape measure. (The two runner-up churn
-years, 2021–2023, are the rule change's own aftershocks: corrections still
-trickling in.)
+**55% of them "got shorter" on paper**. In a typical offseason from 1993-94
+to 2017-18 about 3% of continuing players' listed heights change at all, and
+no other offseason since 1980 comes close. Same players, new tape measure.
+(Smaller re-listing waves followed, in 2021-22 to 2022-23 and again in
+2024-25 to 2025-26, so the listings were still being revised years later.)
 
 **What's left after removing the rule change:** a slow drift down of about a
-third of an inch across 16 seasons, then flat. Real, but small, and worth
+third of an inch across 16 seasons, then a small rise we cannot tell apart
+from zero. Real, but small, and worth
 knowing next time a "players are shrinking" chart makes the rounds.
 
 **One more thing to trust the data on:** when the NBA retired #6 league-wide
@@ -32,23 +34,28 @@ reproduces league history it was never told about.
 
 ## For analytics peers (methods in one paragraph)
 
-46 seasons of `CommonTeamRoster` (18,947 player-seasons), cleaned with
+46 seasons of `CommonTeamRoster` (18,947 roster rows), cleaned with
 documented rules, implemented independently in R/tidyverse and Python/polars
 with a reconciliation gate (1e-9 on metrics, 1e-6 on coefficients, non-zero
 exit on mismatch). Height trend modeled two ways: the descriptive piecewise
 fit, and a regime-aware model (knots 1990/2002 + level shift at 2019) that
 estimates the measurement break directly at **−0.62 in [−0.79, −0.46]** with
-R² 0.84 vs 0.33 for the single-knot version. Attribution confirmed
-within-player (composition-free). Jersey/height correlation fell +0.44 → +0.12;
-bootstrap on the first-five vs last-five season change: −0.30 [−0.35, −0.25].
+R² 0.84 vs 0.33 for the single-knot version; the knots were chosen after
+viewing the series, so that interval is too narrow. The primary estimate is
+within-player (composition-free): −0.57 in per returning player
+[−0.64, −0.49], resampling players. Jersey/height correlation fell
++0.44 → +0.17; the first-five vs last-five season change is −0.30
+[−0.40, −0.20], resampling players rather than player-seasons.
 Known limitations: listed ≠ measured heights pre-2019, current franchises
 only, roster presence not minutes, association ≠ mechanism.
 
 ## For the executive summary (three bullets)
 
 - The reported post-2002 height decline is ~75% a 2019 measurement-rule
-  change, not basketball; the true drift is ~0.35 in over 16 seasons, then flat.
+  change by one measure (the share moves with the end season and is
+  uncertain), not basketball; the true drift is ~0.35 in over 16 seasons,
+  then a small rise we cannot tell apart from zero.
 - The link between jersey numbers and player size has largely dissolved since
-  the 1980s (correlation +0.44 → +0.12).
+  the 1980s (correlation +0.44 → +0.17).
 - Every number comes from the pipeline's committed outputs, verified by two
   independent implementations that must agree before publication.

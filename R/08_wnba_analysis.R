@@ -93,26 +93,17 @@ season_metrics <- function(players, league) {
 }
 
 # ---- Era bootstrap (part 1) ----------------------------------------------------
-era_bootstrap <- function(players, league) {
-  numbered <- players %>% filter(!is.na(jersey_num)) %>% arrange(season_start, PLAYER_ID)
+era_bootstrap <- function(players, league, first = NULL, last = NULL) {
+  # Players, not player-seasons, are resampled (cluster_cor_change in
+  # functions.R): one player's seasons in a window are not independent.
+  numbered <- players %>% filter(!is.na(jersey_num))
   seasons <- sort(unique(numbered$season_start))
   if (length(seasons) < 12) return(NULL)
-  first5 <- head(seasons, 5); last5 <- tail(seasons, 5)
-  a <- numbered %>% filter(season_start %in% first5)
-  b <- numbered %>% filter(season_start %in% last5)
-  set.seed(SEED)
-  diffs <- map_dbl(seq_len(REPS), function(i) {
-    ia <- sample.int(nrow(a), replace = TRUE)
-    ib <- sample.int(nrow(b), replace = TRUE)
-    cor(b$jersey_num[ib], b$height_in[ib]) - cor(a$jersey_num[ia], a$height_in[ia])
-  })
-  ci <- quantile(diffs, c(0.025, 0.975), names = FALSE)
-  cor_a <- cor(a$jersey_num, a$height_in); cor_b <- cor(b$jersey_num, b$height_in)
-  tibble(league = league, quantity = "cor_diff_last5_minus_first5",
-         first_lo = first5[1], first_hi = first5[5], last_lo = last5[1], last_hi = last5[5],
-         cor_first5 = cor_a, cor_last5 = cor_b, observed = cor_b - cor_a,
-         estimate = mean(diffs), ci_lo = ci[1], ci_hi = ci[2], reps = REPS,
-         n_first = nrow(a), n_last = nrow(b))
+  if (is.null(first)) first <- head(seasons, 5)
+  if (is.null(last)) last <- tail(seasons, 5)
+  cluster_cor_change(numbered, first, last, reps = REPS, seed = SEED) %>%
+    mutate(league = league, quantity = "cor_diff_last5_minus_first5",
+           observed = estimate, .before = 1)
 }
 
 # ---- NCAA digit rule (part 2) ----------------------------------------------------
@@ -233,9 +224,16 @@ bind_rows(lapply(leagues, function(lg) season_metrics(players[[lg]], lg))) %>%
   arrange(league, metric, season_start) %>%
   write_csv(file.path(OUT_DIR, "season_metrics_r.csv"))
 
-boot <- era_bootstrap(players[["wnba"]], "wnba")
+wboot <- era_bootstrap(players[["wnba"]], "wnba")
+# The NBA on the WNBA's first five calendar seasons, against the NBA's last
+# five: the fair-window version of the NBA's drop.
+nba_seasons <- sort(unique(players[["nba"]]$season_start))
+nboot <- era_bootstrap(players[["nba"]], "nba", first = wboot$first_lo:wboot$first_hi,
+                       last = tail(nba_seasons, 5))
+boot <- bind_rows(nboot, wboot) %>% arrange(league, quantity)
 write_csv(boot, file.path(OUT_DIR, "era_bootstrap_r.csv"))
-message(sprintf("WNBA era bootstrap: %+.3f [%+.3f, %+.3f]", boot$estimate, boot$ci_lo, boot$ci_hi))
+message(sprintf("%s era bootstrap (players resampled): %+.3f [%+.3f, %+.3f]",
+                boot$league, boot$estimate, boot$ci_lo, boot$ci_hi))
 
 bind_rows(lapply(leagues, function(lg) rookie_status_audit(players[[lg]], lg))) %>%
   write_csv(file.path(OUT_DIR, "rookie_status_r.csv"))

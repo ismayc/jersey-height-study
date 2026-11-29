@@ -78,8 +78,12 @@ def join_list(items: list[str]) -> str:
 
 def build() -> str:
     met = pl.read_csv(OUT / "season_metrics_python.csv")
-    era = pl.read_csv(OUT / "era_bootstrap_python.csv").row(0, named=True)
-    era_r = pl.read_csv(OUT / "era_bootstrap_r.csv").row(0, named=True)
+    era_py_all = pl.read_csv(OUT / "era_bootstrap_python.csv")
+    era_r_all = pl.read_csv(OUT / "era_bootstrap_r.csv")
+    era = era_py_all.filter(pl.col("league") == "wnba").row(0, named=True)
+    era_r = era_r_all.filter(pl.col("league") == "wnba").row(0, named=True)
+    # The NBA on the WNBA's first five calendar seasons against its own last five.
+    nfair = era_py_all.filter(pl.col("league") == "nba").row(0, named=True)
     nba_boot = pl.read_csv(ROOT / "output" / "bootstrap_python.csv").row(0, named=True)
     audit = pl.read_csv(OUT / "rookie_status_python.csv")
     schools = pl.read_csv(OUT / "school_class_python.csv")
@@ -131,13 +135,23 @@ def build() -> str:
     if era_zero == "includes zero":
         head1 = "1. The WNBA shows no collapse of the convention"
         rules_out = era["ci_lo"] > nba_est and era_r["ci_lo"] > nba_est
+        fair_out = era["ci_lo"] > nfair["estimate"] and era_r["ci_lo"] > nfair["estimate"]
+        fair_txt = (
+            f" On the WNBA's own first five calendar seasons, the NBA's change "
+            f"({span(nfair['first_lo'], nfair['first_hi'], 'nba')} against "
+            f"{span(nfair['last_lo'], nfair['last_hi'], 'nba')}) is smaller, "
+            f"{nfair['estimate']:+.3f} (95% CI [{nfair['ci_lo']:+.3f}, {nfair['ci_hi']:+.3f}]), "
+            + ("and the WNBA interval excludes that drop too, though by a small margin."
+               if fair_out else
+               "and the WNBA interval does not exclude a drop that size."))
         verdict = ("**The WNBA shows none of the NBA's collapse.** "
-                   + ("Its interval also rules out a drop as large as the NBA's "
+                   + ("Its interval also excludes a drop as large as the NBA's "
                       f"({nba_est:+.3f}), so this is not just a small sample failing to "
                       "detect the same change."
                       if rules_out else
                       f"Its interval is wide enough to include a drop as large as the NBA's "
-                      f"({nba_est:+.3f}), so the WNBA sample cannot rule that out."))
+                      f"({nba_est:+.3f}), so the WNBA sample cannot rule that out.")
+                   + fair_txt)
     elif era["observed"] < 0:
         if era["ci_lo"] > nba_hi:
             verdict = "**The WNBA shows a weaker version of the NBA's decline.**"
@@ -305,6 +319,14 @@ def build() -> str:
         head3 = "3. League age"
         age_conclusion = ("The two leagues do not show the contrast of one building the "
                           "convention while the other does not.")
+    age_conclusion += (
+        " These league-age averages are descriptive, with no interval, and league age "
+        "moves with calendar era: the NBA's league ages "
+        f"{early[0]}-{early[1]} are "
+        f"{span(W.LEAGUE_START['nba'] + early[0], W.LEAGUE_START['nba'] + early[1], 'nba')}"
+        f" and the WNBA's are "
+        f"{span(W.LEAGUE_START['wnba'] + early[0], W.LEAGUE_START['wnba'] + early[1], 'wnba')}"
+        ", so this comparison does not separate league age from era.")
     max55 = max(float(series(lg, "share_above_55").filter(
         pl.col("league_age").is_between(age_lo, age_hi))["value"].max()) for lg in ("nba", "wnba"))
     if max55 < 0.03:
@@ -326,8 +348,8 @@ convention? Did the NCAA's {fmt_season(exp_first - 1, "nba")} change to allow th
 numbers rookies choose? And how do the two leagues compare at the same league
 age? Scripts: `python/08_wnba_analysis.py` and `R/08_wnba_analysis.R` (two
 independent implementations), `python/09_reconcile_wnba.py` (the gate:
-deterministic tables to 1e-9, bootstrap intervals by overlap and equal group
-sizes, and the NBA seasons from {fmt_season(1980, "nba")} on against the main
+deterministic tables to 1e-9, bootstrap point estimates to 1e-9 with equal
+group sizes and interval endpoints within a stated tolerance, and the NBA seasons from {fmt_season(1980, "nba")} on against the main
 study's own output), and `python/10_wnba_findings.py` (this section).
 
 **Data.** WNBA rosters {span(w_first, w_last, "wnba")} ({wh.height} seasons,
@@ -393,9 +415,10 @@ The jersey/height correlation was **{era['cor_first5']:+.3f}** in the first five
 ({span(era['first_lo'], era['first_hi'], "wnba")}) and **{era['cor_last5']:+.3f}** in the last five
 ({span(era['last_lo'], era['last_hi'], "wnba")}); single seasons ranged from {c_lo_row['value']:+.3f}
 ({fmt_season(int(c_lo_row['season_start']), "wnba")}) to {c_hi_row['value']:+.3f}
-({fmt_season(int(c_hi_row['season_start']), "wnba")}). The bootstrap change is **{era['estimate']:+.3f}**
-(95% CI [{era['ci_lo']:+.3f}, {era['ci_hi']:+.3f}], {int(era['reps']):,} resamples of
-{era['n_first']} and {era['n_last']} player-seasons), and the interval {era_zero}. For the NBA
+({fmt_season(int(c_hi_row['season_start']), "wnba")}). The change is **{era['estimate']:+.3f}**
+(95% CI [{era['ci_lo']:+.3f}, {era['ci_hi']:+.3f}], {int(era['reps']):,} bootstrap resamples of
+players, {era['players_first']} and {era['players_last']} players with {era['n_first']} and
+{era['n_last']} player-seasons, each player's seasons kept together), and the interval {era_zero}. For the NBA
 the same quantity is {nba_est:+.3f} [{nba_lo:+.3f}, {nba_hi:+.3f}]. {verdict} {start_txt}
 
 #### {head2}

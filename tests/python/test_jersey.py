@@ -64,3 +64,35 @@ def test_era_bootstrap_needs_12_seasons(jersey):
         "jersey_num": [10.0] * 11,
     })
     assert jersey.era_bootstrap(players) is None
+
+
+def test_cor_from_player_sums_equals_row_correlation(jersey):
+    import numpy as np
+    rows = pl.DataFrame({
+        "PLAYER_ID": ["A", "A", "B", "C", "C", "C"],
+        "jersey_num": [1.0, 1.0, 33.0, 50.0, 50.0, 12.0],
+        "height_in": [74.0, 75.0, 82.0, 84.0, 84.0, 79.0],
+    })
+    sums = jersey.player_sums(rows)
+    assert sums.shape == (3, 6)
+    r = np.corrcoef(rows["jersey_num"], rows["height_in"])[0, 1]
+    assert abs(jersey._cor_from_sums(sums.sum(axis=0)) - r) < 1e-12
+    # Drawing player C twice equals duplicating C's rows.
+    w = np.array([1, 0, 2])
+    dup = pl.concat([rows.filter(pl.col("PLAYER_ID") == "A"),
+                     rows.filter(pl.col("PLAYER_ID") == "C"),
+                     rows.filter(pl.col("PLAYER_ID") == "C")])
+    r2 = np.corrcoef(dup["jersey_num"], dup["height_in"])[0, 1]
+    assert abs(jersey._cor_from_sums(w @ sums) - r2) < 1e-12
+
+
+def test_listing_changes_flags_height_and_weight(jersey):
+    players = pl.DataFrame({
+        "PLAYER_ID": ["A", "B", "A", "B"],
+        "season_start": [2000, 2000, 2001, 2001],
+        "height_in": [80.0, 75.0, 80.0, 74.0],
+        "weight_lb": [220.0, 190.0, 225.0, 190.0],
+    })
+    r = jersey.listing_changes(players).row(0, named=True)
+    assert r["share_height_changed"] == 0.5
+    assert r["share_weight_changed"] == 0.5

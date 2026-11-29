@@ -195,35 +195,59 @@ def season_metrics(players: pl.DataFrame, league: str) -> pl.DataFrame:
             .sort(["league", "metric", "season_start"]))
 
 
+def _player_sums(rows: pl.DataFrame) -> np.ndarray:
+    """Per player (PLAYER_ID order): n, sum x, sum y, sum xx, sum yy, sum xy,
+    with x = jersey number and y = listed height."""
+    g = (rows.group_by("PLAYER_ID")
+         .agg(n=pl.len().cast(pl.Float64),
+              x=pl.col("jersey_num").sum(), y=pl.col("height_in").sum(),
+              xx=(pl.col("jersey_num") ** 2).sum(), yy=(pl.col("height_in") ** 2).sum(),
+              xy=(pl.col("jersey_num") * pl.col("height_in")).sum())
+         .sort("PLAYER_ID"))
+    return g.select("n", "x", "y", "xx", "yy", "xy").to_numpy()
+
+
+def _cor_from_sums(s: np.ndarray) -> float:
+    n, x, y, xx, yy, xy = s
+    return float((xy - x * y / n) / np.sqrt((xx - x * x / n) * (yy - y * y / n)))
+
+
 def era_bootstrap(players: pl.DataFrame, league: str, reps: int = REPS,
-                  seed: int = SEED) -> pl.DataFrame | None:
-    """Change in jersey/height correlation, last 5 minus first 5 seasons."""
-    numbered = (players.filter(pl.col("jersey_num").is_not_null())
-                .sort(["season_start", "PLAYER_ID"]))
+                  seed: int = SEED, first: list[int] | None = None,
+                  last: list[int] | None = None) -> pl.DataFrame | None:
+    """Change in jersey/height correlation, last 5 minus first 5 seasons
+    (or the given windows).
+
+    The interval resamples PLAYERS: a drawn player brings all of his seasons
+    in that window, since one player's seasons are not independent. Each
+    window is resampled on its own. The estimate is the observed change.
+    """
+    numbered = players.filter(pl.col("jersey_num").is_not_null())
     seasons = numbered["season_start"].unique().sort().to_list()
     if len(seasons) < 12:
         return None
-    a = numbered.filter(pl.col("season_start").is_in(seasons[:5])).select(
-        "jersey_num", "height_in").to_numpy()
-    b = numbered.filter(pl.col("season_start").is_in(seasons[-5:])).select(
-        "jersey_num", "height_in").to_numpy()
+    first = first or seasons[:5]
+    last = last or seasons[-5:]
+    a_rows = numbered.filter(pl.col("season_start").is_in(first))
+    b_rows = numbered.filter(pl.col("season_start").is_in(last))
+    a, b = _player_sums(a_rows), _player_sums(b_rows)
+    cor_a, cor_b = _cor_from_sums(a.sum(axis=0)), _cor_from_sums(b.sum(axis=0))
     rng = np.random.default_rng(seed)
     diffs = np.empty(reps)
     for i in range(reps):
-        ia = rng.integers(0, len(a), len(a))
-        ib = rng.integers(0, len(b), len(b))
-        diffs[i] = (np.corrcoef(b[ib, 0], b[ib, 1])[0, 1]
-                    - np.corrcoef(a[ia, 0], a[ia, 1])[0, 1])
+        wa = np.bincount(rng.integers(0, len(a), len(a)), minlength=len(a))
+        wb = np.bincount(rng.integers(0, len(b), len(b)), minlength=len(b))
+        diffs[i] = _cor_from_sums(wb @ b) - _cor_from_sums(wa @ a)
     lo, hi = np.quantile(diffs, [0.025, 0.975])
-    cor_a = float(np.corrcoef(a[:, 0], a[:, 1])[0, 1])
-    cor_b = float(np.corrcoef(b[:, 0], b[:, 1])[0, 1])
     return pl.DataFrame([{
-        "league": league, "quantity": "cor_diff_last5_minus_first5",
-        "first_lo": seasons[0], "first_hi": seasons[4],
-        "last_lo": seasons[-5], "last_hi": seasons[-1],
+        "league": league, "quantity": "cor_diff_last5_minus_first5", "unit": "player",
+        "first_lo": min(first), "first_hi": max(first),
+        "last_lo": min(last), "last_hi": max(last),
         "cor_first5": cor_a, "cor_last5": cor_b, "observed": cor_b - cor_a,
-        "estimate": float(diffs.mean()), "ci_lo": float(lo), "ci_hi": float(hi),
-        "reps": reps, "n_first": len(a), "n_last": len(b),
+        "estimate": cor_b - cor_a, "boot_mean": float(diffs.mean()),
+        "ci_lo": float(lo), "ci_hi": float(hi),
+        "reps": reps, "n_first": a_rows.height, "n_last": b_rows.height,
+        "players_first": len(a), "players_last": len(b),
     }])
 
 
@@ -379,11 +403,12 @@ def save(fig: go.Figure, stem: str) -> None:
     fig.write_html(FIG_DIR / f"{stem}.html", include_plotlyjs="cdn")
 
 
-def _line(fig, x, y, colour, label, fmt):
+def _line(fig, x, y, colour, label, fmt, annotate=True):
     fig.add_trace(go.Scatter(x=x, y=y, mode="lines", line=dict(color=colour, width=2),
                              name=label, hovertemplate=f"{label} %{{x}}: %{{y:{fmt}}}<extra></extra>"))
-    fig.add_annotation(x=x[-1], y=y[-1], text=label, showarrow=False, xanchor="left",
-                       xshift=8, font=dict(color=colour, size=13))
+    if annotate:
+        fig.add_annotation(x=x[-1], y=y[-1], text=label, showarrow=False, xanchor="left",
+                           xshift=8, font=dict(color=colour, size=13))
 
 
 def make_figures(metrics: pl.DataFrame, shares: pl.DataFrame) -> None:
@@ -396,7 +421,13 @@ def make_figures(metrics: pl.DataFrame, shares: pl.DataFrame) -> None:
                                   ("share_zero", ORANGE, "Wearing 0 or 00"),
                                   ("share_digit69", AQUA, "Any digit 6-9")):
         sub = w.filter(pl.col("metric") == metric).sort("season_start")
-        _line(fig, sub["season_start"].to_list(), sub["value"].to_list(), colour, label, ".1%")
+        _line(fig, sub["season_start"].to_list(), sub["value"].to_list(), colour, label, ".1%",
+              annotate=False)
+    # A legend below the plot replaces the end-of-line labels, which sat on the
+    # other lines at phone width.
+    fig.update_layout(showlegend=True, margin=dict(b=100),
+                      legend=dict(orientation="h", x=0, xanchor="left", y=-0.2,
+                                  yanchor="top", font=dict(size=12)))
     fig.update_yaxes(tickformat=".0%")
     save(fig, "fig7_wnba_number_conventions")
 
@@ -470,10 +501,17 @@ def main() -> int:
         ["league", "metric", "season_start"])
     metrics.write_csv(OUT_DIR / "season_metrics_python.csv")
 
-    boot = era_bootstrap(players["wnba"], "wnba")
+    wboot = era_bootstrap(players["wnba"], "wnba")
+    # The NBA on the WNBA's first five calendar seasons, against the NBA's
+    # last five: the fair-window version of the NBA's drop.
+    w_first = list(range(int(wboot["first_lo"][0]), int(wboot["first_hi"][0]) + 1))
+    nba_seasons = players["nba"]["season_start"].unique().sort().to_list()
+    nboot = era_bootstrap(players["nba"], "nba", first=w_first, last=nba_seasons[-5:])
+    boot = pl.concat([nboot, wboot]).sort(["league", "quantity"])
     boot.write_csv(OUT_DIR / "era_bootstrap_python.csv")
-    print(f"WNBA era bootstrap: {boot['estimate'][0]:+.3f} "
-          f"[{boot['ci_lo'][0]:+.3f}, {boot['ci_hi'][0]:+.3f}]")
+    for r in boot.iter_rows(named=True):
+        print(f"{r['league']} era bootstrap (players resampled): {r['estimate']:+.3f} "
+              f"[{r['ci_lo']:+.3f}, {r['ci_hi']:+.3f}]")
 
     pl.concat([rookie_status_audit(p, lg) for lg, p in players.items()]).write_csv(
         OUT_DIR / "rookie_status_python.csv")
