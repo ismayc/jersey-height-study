@@ -22,9 +22,9 @@ no other offseason since 1980 comes close. Same players, new tape measure.
 (Smaller re-listing waves followed, in 2021-22 to 2022-23 and again in
 2024-25 to 2025-26, so the listings were still being revised years later.)
 
-**What's left after removing the rule change:** a slow drift down of about a
-third of an inch across 16 seasons, then a small rise we cannot tell apart
-from zero. Real, but small, and worth
+**What's left after removing the rule change:** a drift of about a third of
+an inch down over 16 seasons (95% interval −0.79 to +0.08 in, players
+resampled), then a small rise; neither can be told apart from zero. Worth
 knowing next time a "players are shrinking" chart makes the rounds.
 
 **One more thing to trust the data on:** when the NBA retired #6 league-wide
@@ -51,10 +51,11 @@ only, roster presence not minutes, association ≠ mechanism.
 
 ## For the executive summary (three bullets)
 
-- The reported post-2002 height decline is ~75% a 2019 measurement-rule
-  change by one measure (the share moves with the end season and is
-  uncertain), not basketball; the true drift is ~0.35 in over 16 seasons,
-  then a small rise we cannot tell apart from zero.
+- The one-season 2019-20 step, which coincides with the measured-heights
+  rule, equals about 75% of the net post-2002 decline (95% interval 42% to
+  169%; 51% to 75% by end season). Before it, heights drifted about a third
+  of an inch down over 16 seasons; since it, they rose slightly; neither
+  change can be told apart from zero.
 - The link between jersey numbers and player size has largely dissolved since
   the 1980s (correlation +0.44 → +0.17).
 - Every number comes from the pipeline's committed outputs, verified by two

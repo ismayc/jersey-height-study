@@ -144,7 +144,7 @@ def build() -> str:
             + ("and the WNBA interval excludes that drop too, though by a small margin."
                if fair_out else
                "and the WNBA interval does not exclude a drop that size."))
-        verdict = ("**The WNBA shows none of the NBA's collapse.** "
+        verdict = ("**The WNBA shows no detectable decline.** "
                    + ("Its interval also excludes a drop as large as the NBA's "
                       f"({nba_est:+.3f}), so this is not just a small sample failing to "
                       "detect the same change."
@@ -306,8 +306,9 @@ def build() -> str:
     wnba_flat = direction(*wc_, 0.05) != "rose"
     nba_faded = nba_late_cor < nc[1] - 0.05
     if nba_rose and wnba_flat:
-        head3 = ("3. League age: the NBA's convention strengthened as the league aged; "
-                 "the WNBA's did not")
+        head3 = (f"3. League age: the NBA's correlation rose between ages "
+                 f"{early[0]}-{early[1]} and {late[0]}-{late[1]}, the WNBA's held level "
+                 "(descriptive, confounded with era)")
         age_conclusion = (
             "So the NBA's big-men-in-the-50s convention was weak at the earliest "
             f"well-covered league ages and strengthened through league age {age_hi}"

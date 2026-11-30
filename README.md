@@ -1,4 +1,4 @@
-# NBA jersey numbers and player heights, 1980–2024
+# NBA jersey numbers and player heights, 1980-81 to 2025-26
 
 How have NBA jersey numbers and player heights changed over four decades, and has
 the relationship between the two changed?
@@ -346,7 +346,7 @@ The jersey/height correlation was **+0.197** in the first five seasons
 (95% <abbr title="Confidence interval.">CI</abbr> [-0.167, +0.159], 2,000 bootstrap resamples of
 players, 314 and 321 players with 701 and
 812 player-seasons, each player's seasons kept together), and the interval includes zero. For the NBA
-the same quantity is -0.300 [-0.396, -0.201]. **The WNBA shows none of the NBA's collapse.** Its interval also excludes a drop as large as the NBA's (-0.300), so this is not just a small sample failing to detect the same change. On the WNBA's own first five calendar seasons, the NBA's change (1997-98 to 2001-02 against 2021-22 to 2025-26) is smaller, -0.195 (95% <abbr title="Confidence interval.">CI</abbr> [-0.284, -0.106]), and the WNBA interval excludes that drop too, though by a small margin. The WNBA started (+0.197) near the level the NBA has fallen to (its last five seasons average +0.194) and stayed there.
+the same quantity is -0.300 [-0.396, -0.201]. **The WNBA shows no detectable decline.** Its interval also excludes a drop as large as the NBA's (-0.300), so this is not just a small sample failing to detect the same change. On the WNBA's own first five calendar seasons, the NBA's change (1997-98 to 2001-02 against 2021-22 to 2025-26) is smaller, -0.195 (95% <abbr title="Confidence interval.">CI</abbr> [-0.284, -0.106]), and the WNBA interval excludes that drop too, though by a small margin. The WNBA started (+0.197) near the level the NBA has fallen to (its last five seasons average +0.194) and stayed there.
 
 #### 2. The NCAA digit rule: no detectable effect yet, on small samples
 
@@ -390,7 +390,7 @@ independent, though one veteran appears in several seasons, so the veteran
 intervals are somewhat too narrow. Each new rookie class adds to the exposed
 sample; this is a question to rerun, not a settled answer.
 
-#### 3. League age: the NBA's convention strengthened as the league aged; the WNBA's did not
+#### 3. League age: the NBA's correlation rose between ages 8-12 and 25-29, the WNBA's held level (descriptive, confounded with era)
 
 Aligned by league age (NBA seasons since 1946-47, WNBA seasons since 1997),
 the ages where both leagues have covered data run from 8 to 29.
@@ -476,11 +476,10 @@ Two further checks:
 
 **Data note.** In every season pair from 1980-81 → 1981-82 through 1992-93 → 1993-94 (13 pairs), no returning player's listed height or listed weight changed (`output/listing_changes_python.csv`). Real season listings do not hold every weight fixed, so the roster archive most likely stores one value per player for those seasons (a hypothesis, not checked against period rosters). Those pairs are left out of the typical-offseason baseline, and heights before 1993-94 are whatever single value the archive kept.
 
-The defensible claim is narrow: heights rose into the early 2000s, drifted down
-modestly through the 2010s (-0.353 in over 16 seasons), stepped
+The defensible claim is narrow: heights rose into the early 2000s, drifted down through the 2010s (-0.353 in over 16 seasons, 95% <abbr title="Confidence interval.">CI</abbr> [-0.79 in, +0.08 in], players resampled; not distinguishable from zero), stepped
 down at the 2019-20 listing change, and have moved +0.154 in since, a
 change this study does not split into re-listing and roster turnover. Anyone quoting the
-raw peak-to-today number as a basketball trend is quoting mostly a measurement change.
+raw peak-to-today number as a basketball trend is quoting, in large part, a measurement change.
 
 ### 2. Number conventions loosened
 
@@ -501,6 +500,6 @@ rules, positional convergence, or both, this analysis cannot separate.
 
 Players wearing number 6, by season: **15** (2018-19) → **14** (2019-20) → **13** (2020-21) → **17** (2021-22) → **12** (2022-23) → **4** (2023-24) → **2** (2024-25) → **1** (2025-26).
 
-The count averaged **14.8** per season across the four seasons before the rule (2018-19 to 2021-22) and **2.3** in the two seasons after it took full effect. That is the expected signature: the NBA retired number 6 league-wide for Bill Russell ahead of 2022-23 but grandfathered existing wearers, so the decline is an attrition curve rather than a cliff.
+The count averaged **14.8** per season across the four seasons before the rule (2018-19 to 2021-22) and **2.3** in the three seasons since it took full effect (2023-24 to 2025-26). That is the expected signature: the NBA retired number 6 league-wide for Bill Russell ahead of 2022-23 but grandfathered existing wearers, so the decline is an attrition curve rather than a cliff.
 
 The pipeline was never told about this rule. Reproducing a known external fact from the data is the cheapest evidence available that the harvest, de-duplication, and number parsing are behaving.

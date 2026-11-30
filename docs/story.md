@@ -63,7 +63,7 @@ Height by position tells the second half of the story. Positional
 convergence is real. But it is gradual and modest next to the step, which
 is why the two need to be separated before either can be read.
 
-{{fig:fig2_height_by_position_py|Height by listed position over time. Necessary because "the league got smaller" and "positions converged" are different claims. This figure shows the second is real but gradual, which is what isolates the step in the first figure as a measurement event.}}
+{{fig:fig2_height_by_position_py|Height by listed position over time. Necessary because "the league got smaller" and "positions converged" are different claims. This figure shows the second is real but gradual. It cannot by itself tie the step in the first figure to measurement; the within-player check above does that.}}
 
 <div class="eyebrow beat">The cultural signal</div>
 
@@ -87,9 +87,10 @@ The correlation between a player's number and his height fell from **+0.44
 to +0.17** across the sample (its 2024-25 floor was +0.12). From the first
 five seasons to the last five the change is -0.30 (95% CI -0.40 to -0.20,
 resampling players so each player's seasons stay together). Unlike the
-height "decline," this is a change in what players chose, not in how it
-was recorded; whether looser number habits or converging positions drove
-it, this study cannot separate.
+height "decline," it did not move at the listing change (+0.231 in
+2018-19, +0.228 in 2019-20), so it is not a measurement artifact; whether
+looser number habits or converging positions drove it, this study cannot
+separate.
 
 <div class="eyebrow beat">46 seasons of number choices</div>
 
@@ -104,7 +105,7 @@ pooling is noted on each figure). The median tells the story in one line:
 
 {{fig:fig5_median_number|The median jersey number by season, with the middle-50% band. Necessary because the correlation chart above says the number-height link dissolved but not what players chose instead: the entire distribution slid steadily toward low numbers, with the median nearly halving over 46 seasons. Hover any season for the 0/00 and 50+ shares.}}
 
-{{fig:fig6_number_histogram|The full jersey-number distribution, one season at a time: drag the slider or press play to walk 46 seasons, and switch the bin size (1, 5, or 10 numbers per bar) to trade detail for shape. This is the exploratory view the medians compress away: any bar with ten or fewer wearers lists them on hover (a player traded mid-season shows once, with his final team, because the roster archive is end-of-season). Watch the high-number right tail thin out and the 0/00 bar (first bar, pooled) grow from 1.1% of the league in 1980-81 to its 6.8% all-time peak in 2024-25 (5.6% in 2025-26). Numbers 50 and up went from 7.7% of players to 4.8%.}}
+{{fig:fig6_number_histogram|The full jersey-number distribution, one season at a time: drag the slider or press play to walk 46 seasons, and switch the bin size (1, 5, or 10 numbers per bar) to trade detail for shape. This is the exploratory view the medians compress away: any bar with ten or fewer wearers lists them on hover (a player traded mid-season shows once, with his final team, because the roster archive is end-of-season). Watch the high-number right tail thin out and the 0/00 bar (first bar, pooled) grow from 1.1% of the league in 1980-81 to its 6.8% all-time peak in 2024-25 (5.6% in 2025-26). Numbers 50 and up went from 7.7% of players to 4.8%. These shares count every roster row and read a multi-number entry by its first number; the README's per-player share for 1980-81, which drops multi-number entries, is 0.7%.}}
 
 <div class="eyebrow beat">The WNBA</div>
 
@@ -113,12 +114,12 @@ pooling is noted on each figure). The median tells the story in one line:
 The WNBA started in 1997, when the NBA's big-man-big-number habit was
 already fading, and its rosters show it. The jersey/height correlation was
 +0.20 across the WNBA's first five seasons and +0.19 across its last five:
-a change of about zero (95% CI [-0.17, +0.16], resampling players). Over
+a change of -0.003 (95% interval -0.17 to +0.16, resampling players). Over
 the same calendar years the NBA fell by 0.20, and the WNBA interval
 excludes a drop that size, though its lower end comes near the NBA's. Numbers above 55 were never common
 there at all.
 
-{{fig:fig7_wnba_number_conventions|WNBA number conventions by season: the share of players in numbers above 55, in 0 or 00, and in numbers containing a digit from six through nine. Necessary because it shows the high-number habit the NBA abandoned was never present in the WNBA to begin with.}}
+{{fig:fig7_wnba_number_conventions|WNBA number conventions by season: the share of players in numbers above 55, in 0 or 00, and in numbers containing a digit from six through nine. The first share stays rare (never above 1.4% in a season), while the other two rose.}}
 
 {{fig:fig8_wnba_jersey_height_cor|The WNBA's jersey/height correlation by season. The flat line is the finding: the WNBA began about where the NBA has fallen to and stayed there.}}
 
@@ -130,7 +131,7 @@ the NBA's early league ages fall in a much earlier era of basketball than
 the WNBA's, so the comparison describes two histories rather than testing a
 league-age effect.
 
-{{fig:fig9_league_age_cor|Jersey/height correlation by league age, NBA and WNBA. Necessary because calendar years compare a league in its fourth decade with one in its ninth; league age compares like with like.}}
+{{fig:fig9_league_age_cor|Jersey/height correlation by league age, NBA and WNBA. Necessary because calendar years compare a league in its fourth decade with one in its ninth. League age lines up the two leagues' histories, but each league age still falls in a different era for each league, so the comparison is descriptive.}}
 
 {{fig:fig10_league_age_above55|Share of players in numbers above 55 by league age. Rare in both leagues at every league age the two share.}}
 
@@ -140,7 +141,7 @@ league-age effect.
 
 ## College rules and the numbers rookies pick
 
-The NCAA long barred the digits six through nine on basketball uniforms
+The NCAA used to bar the digits six through nine on basketball uniforms
 (when that rule began is not verified here), so recent WNBA rookies had not
 been allowed to wear one in college.
 The NCAA dropped the restriction for the 2023-24 season, which makes the
@@ -162,8 +163,8 @@ a few points. This is a question to rerun as each new class arrives.
 
 Why does any of this matter beyond trivia? Because it is a low-stakes
 rehearsal of a high-stakes failure mode. A headline metric moved, and the
-obvious narrative was ready. The narrative was wrong. And the error only
-shows up when you decompose the change, model the break explicitly, and
+obvious narrative was ready. The narrative left out a measurement change.
+And that gap only shows up when you decompose the change, model the break explicitly, and
 check it within the same players. Every study in this family runs on that
 discipline; this one just happens to make the lesson visible in a single
 picture. One limit to keep in mind: every rostered player counts equally

@@ -225,8 +225,11 @@ draws <- map(seq_len(DECOMP_REPS), function(i) {
   w <- tabulate(sample.int(nrow(h_mat), replace = TRUE), nbins = nrow(h_mat))
   decomposition_stats(h_mat, w)
 }) %>% do.call(rbind, .)
+# pre_rule_drift runs from the peak to the season before the rule.
 tibble(quantity = names(obs), unit = "player", peak_season = peak_season,
-       end_season = last_season, estimate = unname(obs),
+       end_season = ifelse(names(obs) == "pre_rule_drift", STEP_SEASON - 1L,
+                           last_season),
+       estimate = unname(obs),
        ci_lo = apply(draws, 2, quantile, 0.025, names = FALSE),
        ci_hi = apply(draws, 2, quantile, 0.975, names = FALSE),
        reps = DECOMP_REPS, players = nrow(h_mat)) %>%
@@ -268,7 +271,7 @@ p1 <- ggplot(height_by_season, aes(season_start, value)) +
            label = "2019-20: measured heights,\nno shoes, required",
            colour = PAL[["orange"]], size = 2.9) +
   labs(
-    title = "Most of the height “decline” is a 2019 measurement change",
+    title = "Much of the height “decline” is a 2019 measurement change",
     subtitle = "Mean listed height per season, with 95% confidence band",
     x = NULL, y = "Height (inches)",
     caption = "Source: stats.nba.com CommonTeamRoster. One row per player-season; mid-season trades de-duplicated."

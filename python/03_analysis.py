@@ -15,7 +15,8 @@ Outputs:
     output/step_share_python.csv         the 2019-20 step as a share of the
                                          net post-peak decline, per end season
     output/decomposition_bootstrap_python.csv  player-resampled intervals for
-                                         the step, the decline, and their shares
+                                         the step, the decline, their shares, and
+                                         the peak-to-pre-rule drift
     figures/*_py.png              static figures
     figures/*_py.html             interactive versions (hover tooltips)
 
@@ -352,7 +353,8 @@ def _decomposition(h: np.ndarray, w: np.ndarray) -> dict:
     within = (w @ delta) / (w @ both)
     step, net = m[2] - m[1], m[3] - m[0]
     return {"step_aggregate": step, "net_change": net, "since_rule": m[3] - m[2],
-            "step_share": step / net, "within_mean": within, "within_share": within / net}
+            "step_share": step / net, "within_mean": within, "within_share": within / net,
+            "pre_rule_drift": m[1] - m[0]}
 
 
 def height_decomposition(players: pl.DataFrame) -> pl.DataFrame:
@@ -398,8 +400,10 @@ def decomposition_bootstrap(players: pl.DataFrame, reps: int = 10000,
     rows = []
     for k, v in obs.items():
         lo, hi = np.quantile(draws[k], [0.025, 0.975])
+        # pre_rule_drift runs from the peak to the season before the rule.
+        end = STEP_SEASON - 1 if k == "pre_rule_drift" else last
         rows.append({"quantity": k, "unit": "player", "peak_season": peak,
-                     "end_season": last, "estimate": float(v),
+                     "end_season": end, "estimate": float(v),
                      "ci_lo": float(lo), "ci_hi": float(hi), "reps": reps,
                      "players": len(h)})
     return pl.DataFrame(rows)
@@ -417,7 +421,7 @@ def make_figures(players: pl.DataFrame, results: pl.DataFrame) -> None:
     mean, lo, hi = h["mean"].to_numpy(), h["mean"].to_numpy() - crit * se, h["mean"].to_numpy() + crit * se
 
     fig = go.Figure(layout=base_layout(
-        "Most of the height &#8220;decline&#8221; is a 2019 measurement change",
+        "Much of the height &#8220;decline&#8221; is a 2019 measurement change",
         "Mean listed height per season, with 95% confidence band", "Height (inches)"))
     fig.add_trace(go.Scatter(x=x + x[::-1], y=list(hi) + list(lo)[::-1], fill="toself",
                              fillcolor="rgba(42,120,214,0.18)", line=dict(width=0),

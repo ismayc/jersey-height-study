@@ -186,6 +186,13 @@ def build() -> str:
         + "). That change mixes re-listings of returning players (the waves below) with "
           "changes in who is rostered, and this study does not separate the two.")
     within_of_step = wp2018["mean_delta"] / (d2019 - d2018)
+    drift_row = db["pre_rule_drift"]
+    drift_zero = drift_row["ci_lo"] <= 0 <= drift_row["ci_hi"]
+    drift_txt = (
+        f"drifted {'down' if drift_row['estimate'] < 0 else 'up'} through the 2010s "
+        f"({drift_row['estimate']:+.3f} in over {dc['drift_seasons']} seasons, "
+        f"{ci_txt(drift_row, '+.2f', ' in')}, players resampled"
+        + ("; not distinguishable from zero" if drift_zero else "") + ")")
 
     cm = models.filter(pl.col("model") == "jersey_height_cor_trend")
     cor_slope = float(cm.filter(pl.col("term") == "season_start")["estimate"][0])
@@ -227,11 +234,17 @@ def build() -> str:
         # Compare like with like: the four seasons immediately before the rule,
         # not the 45-season average, which is dragged down by smaller early rosters.
         pre6 = num6.filter(pl.col("season_start").is_between(2018, 2021))["value"].mean()
-        post6 = num6.filter(pl.col("season_start") >= 2023)["value"].mean()
+        post = num6.filter(pl.col("season_start") >= 2023)
+        post6 = post["value"].mean()
+        n_post = post.height
+        words = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
+        post_span = (f"{fmt_season(int(post['season_start'][0]))} to "
+                     f"{fmt_season(int(post['season_start'][-1]))}")
         v6 = (f"Players wearing number 6, by season: {counts}.\n\n"
               f"The count averaged **{pre6:.1f}** per season across the four seasons before "
-              f"the rule (2018-19 to 2021-22) and **{post6:.1f}** in the two seasons after it "
-              f"took full effect. That is the expected signature: the NBA retired number 6 "
+              f"the rule (2018-19 to 2021-22) and **{post6:.1f}** in the "
+              f"{words.get(n_post, str(n_post))} season{'s' if n_post != 1 else ''} since it "
+              f"took full effect ({post_span}). That is the expected signature: the NBA retired number 6 "
               f"league-wide for Bill Russell ahead of 2022-23 but grandfathered existing "
               f"wearers, so the decline is an attrition curve rather than a cliff.\n\n"
               f"The pipeline was never told about this rule. Reproducing a known external "
@@ -308,11 +321,10 @@ Two further checks:
 
 {frozen_txt}
 
-The defensible claim is narrow: heights rose into the early 2000s, drifted down
-modestly through the 2010s ({d2018 - d2002:+.3f} in over {dc['drift_seasons']} seasons), stepped
+The defensible claim is narrow: heights rose into the early 2000s, {drift_txt}, stepped
 down at the {fmt_season(2019)} listing change, and have moved {d2024 - d2019:+.3f} in since, a
 change this study does not split into re-listing and roster turnover. Anyone quoting the
-raw peak-to-today number as a basketball trend is quoting mostly a measurement change.
+raw peak-to-today number as a basketball trend is quoting, in large part, a measurement change.
 
 ### 2. Number conventions loosened
 

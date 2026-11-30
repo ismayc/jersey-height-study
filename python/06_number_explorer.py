@@ -226,8 +226,8 @@ def figures(df: pl.DataFrame, seasons: pl.DataFrame) -> None:
                        "%{customdata[0]:.1%} · 50+ share "
                        "%{customdata[1]:.1%}<extra></extra>")))
     fig.update_layout(
-        title="Median jersey number by season, 1980-81 through 2024-25 "
-              "(0 and 00 pooled)",
+        title=(f"Median jersey number by season, {seasons['season'][0]} through "
+               f"{seasons['season'][-1]} (0 and 00 pooled)"),
         xaxis_title="season", yaxis_title="jersey number",
         template="plotly_white", legend=dict(orientation="h", y=1.02,
                                              x=0, yanchor="bottom"))

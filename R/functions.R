@@ -125,5 +125,6 @@ decomposition_stats <- function(h, w) {
   within <- sum(w * delta) / sum(w * both)
   step <- m[[3]] - m[[2]]; net <- m[[4]] - m[[1]]
   c(step_aggregate = step, net_change = net, since_rule = m[[4]] - m[[3]],
-    step_share = step / net, within_mean = within, within_share = within / net)
+    step_share = step / net, within_mean = within, within_share = within / net,
+    pre_rule_drift = m[[2]] - m[[1]])
 }
