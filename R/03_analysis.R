@@ -90,8 +90,10 @@ message(sprintf("Loaded %s player-seasons across %d seasons (%d-%d)",
 # Metric definitions:
 #   mean_height_in    mean listed height, inches
 #   share_above_55    share of numbered players wearing a number above 55.
-#                     Numbers above 55 were historically unusual; the league's
-#                     referee hand-signal convention is built on digits 0-5.
+#                     55 is the largest number whose digits a referee can each
+#                     show on one hand. College basketball barred digits 6-9
+#                     for that reason until 2023-24; the NBA has no such rule
+#                     (sources in DATA_SOURCES.md).
 #   share_zero        share wearing "0" or "00"
 #   jersey_height_cor Pearson correlation between jersey number and height
 #   num6_count        players wearing 6 (retired league-wide for Bill Russell
@@ -323,7 +325,7 @@ p3 <- ggplot(num_share, aes(season_start, value, colour = metric)) +
     title = "Jersey number conventions have loosened",
     subtitle = "Share of numbered players per season",
     x = NULL, y = NULL,
-    caption = "Numbers above 55 sit outside the digit range the NBA's referee hand-signal convention is built on."
+    caption = "55 is the largest number a referee can sign one digit per hand. College barred digits 6-9 until 2023-24; the NBA has no such rule."
   ) +
   theme_study()
 ggsave(file.path(FIG_DIR, "fig3_number_conventions_r.png"), p3, width = 7.5, height = 4.2, dpi = 200)

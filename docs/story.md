@@ -57,16 +57,17 @@ is not distinguishable from zero in this data.
 
 <div class="eyebrow beat">Positions</div>
 
-## Positions moved slowly. They are not the step.
+## Position gaps moved slowly. They are not the step.
 
-Height by position is the other half of the usual story. Next to the
-2019-20 step, the position lines below change slowly, and this study puts
-no interval on any convergence between them. The labels also drifted:
+Height by position is the other half of the usual story. Every position
+line below drops at the 2019-20 step. Apart from that step, the gaps between
+positions change slowly, and this study puts no interval on any convergence
+between them. The labels also drifted:
 "center" in the early seasons and "center" now describe different jobs, so part of any
 change between positions is relabeling rather than a change in who plays.
 That is why the two claims need to be separated before either can be read.
 
-{{fig:fig2_height_by_position_py|Height by listed position over time. Necessary because "the league got smaller" and "positions converged" are different claims. The position lines move slowly, and part of any change between them reflects drifting labels rather than different players. It cannot by itself tie the step in the first figure to measurement; the within-player check above does that.}}
+{{fig:fig2_height_by_position_py|Height by listed position over time. Necessary because "the league got smaller" and "positions converged" are different claims. Every line drops at the 2019-20 step. Apart from that step, the gaps between positions move slowly, and part of any change between them reflects drifting labels rather than different players. It cannot by itself tie the step in the first figure to measurement; the within-player check above does that.}}
 
 <div class="eyebrow beat">The cultural signal</div>
 
