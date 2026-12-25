@@ -135,13 +135,15 @@ from per-player endpoints would need thousands of calls instead of ~1,380.
 | `jersey_height_cor` | Pearson correlation between jersey number and listed height |
 | `num6_count` | Players wearing number 6 |
 
-`share_above_55` uses 55 as the boundary because the NBA's referee hand-signal
-convention is built on digits 0–5, which is why numbers above 55 were historically
-unusual and required special accommodation.
+`share_above_55` uses 55 as the boundary because it is the largest number whose
+digits a referee can each show on one hand when reporting a foul. College
+basketball barred the digits six through nine for that reason until 2023-24
+(sources in `DATA_SOURCES.md`). The NBA has no such rule, and this repo commits
+no source on how much the college convention shaped NBA number choice.
 
 `num6_count` is a **validation check, not a finding**: the NBA retired number 6
 league-wide for Bill Russell ahead of 2022-23, with existing wearers
-grandfathered. A correct pipeline should show a sharp drop after 2022 and a small
+grandfathered (source in `DATA_SOURCES.md`). A correct pipeline should show a sharp drop after 2022 and a small
 grandfathered tail. If it doesn't, something upstream is wrong.
 
 ## Models
@@ -192,8 +194,9 @@ analysis.
 
 1. **Listed heights are not measured heights.** Teams historically listed players
    generously or in shoes; the NBA began requiring measured heights without shoes
-   in 2019-20 (league reporting at the time; no source for the rule is committed
-   in this repo, and the study ties the step to the rule by timing). This is not a hypothetical concern. <!-- gen:limitations -->It is **visible in the data as
+   in 2019-20 (league reporting at the time, cited in `DATA_SOURCES.md`; the
+   league memo itself was not found, and the study ties the step to the rule by
+   timing). This is not a hypothetical concern. <!-- gen:limitations -->It is **visible in the data as
    a -0.61 in single-season step**, the largest year-over-year move in
    the entire 46-season series and 2.3× the next-largest drop. It
    equals 75% of the net decline from 2002-03 to
@@ -444,7 +447,7 @@ for end seasons 2019-20 through 2025-26 it runs from
 (-0.258 in, 2017-18).
 
 2019-20 is when the NBA began requiring heights measured without shoes
-(league reporting at the time; this repo commits no source for the rule). The
+(league reporting at the time, cited in `DATA_SOURCES.md`). The
 within-player check below shows the step happened inside the same players, so it
 was a change in listings, not in who plays; tying it to that rule rests on the
 timing. Mean listed height has moved **+0.154 in** since 2019-20 (95% <abbr title="Confidence interval.">CI</abbr> [-0.17, +0.48], players resampled; not distinguishable from zero in this data). That change mixes re-listings of returning players (the waves below) with changes in who is rostered, and this study does not separate the two.

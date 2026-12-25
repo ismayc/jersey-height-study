@@ -289,7 +289,7 @@ for end seasons {fmt_season(dc['first_end'])} through {fmt_season(dc['last_end']
 ({second_drop:+.3f} in, {fmt_season(second_year)}).
 
 {fmt_season(2019)} is when the NBA began requiring heights measured without shoes
-(league reporting at the time; this repo commits no source for the rule). The
+(league reporting at the time, cited in `DATA_SOURCES.md`). The
 within-player check below shows the step happened inside the same players, so it
 was a change in listings, not in who plays; tying it to that rule rests on the
 timing. {since_txt}

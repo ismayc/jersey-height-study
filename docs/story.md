@@ -41,7 +41,7 @@ do.
 {{svg:dg1_height_steps|The decline from the 2002-03 peak, split into its three parts. The slow drift before 2018-19 is small, the single offseason of the rule change is the largest part, and the mean has moved up a little since. The box gives the step's share of the net decline, how that share moves with the end season, and its interval, then the step measured within the same returning players.}}
 
 2019-20 is when the league began requiring heights measured without shoes,
-according to league reporting at the time. The main check is within the
+according to [league reporting at the time](https://www.cbssports.com/nba/news/nba-teams-must-submit-exact-player-heights-and-ages-within-first-week-of-training-camp-per-report). The main check is within the
 same people: among the 388 players rostered in **both** 2018-19 and
 2019-20, listed height fell by 0.57 inches per player on average (95% CI
 0.49 to 0.64 inches, resampling players). So roster turnover, the one
@@ -57,13 +57,16 @@ is not distinguishable from zero in this data.
 
 <div class="eyebrow beat">Positions</div>
 
-## Convergence is real. It just isn't the story.
+## Positions moved slowly. They are not the step.
 
-Height by position tells the second half of the story. Positional
-convergence is real. But it is gradual and modest next to the step, which
-is why the two need to be separated before either can be read.
+Height by position is the other half of the usual story. Next to the
+2019-20 step, the position lines below change slowly, and this study puts
+no interval on any convergence between them. The labels also drifted:
+"center" in the early seasons and "center" now describe different jobs, so part of any
+change between positions is relabeling rather than a change in who plays.
+That is why the two claims need to be separated before either can be read.
 
-{{fig:fig2_height_by_position_py|Height by listed position over time. Necessary because "the league got smaller" and "positions converged" are different claims. This figure shows the second is real but gradual. It cannot by itself tie the step in the first figure to measurement; the within-player check above does that.}}
+{{fig:fig2_height_by_position_py|Height by listed position over time. Necessary because "the league got smaller" and "positions converged" are different claims. The position lines move slowly, and part of any change between them reflects drifting labels rather than different players. It cannot by itself tie the step in the first figure to measurement; the within-player check above does that.}}
 
 <div class="eyebrow beat">The cultural signal</div>
 
@@ -88,9 +91,12 @@ to +0.17** across the sample (its 2024-25 floor was +0.12). From the first
 five seasons to the last five the change is -0.30 (95% CI -0.40 to -0.20,
 resampling players so each player's seasons stay together). Unlike the
 height "decline," it did not move at the listing change (+0.231 in
-2018-19, +0.228 in 2019-20), so it is not a measurement artifact; whether
-looser number habits or converging positions drove it, this study cannot
-separate.
+2018-19, +0.228 in 2019-20), so it is not an artifact of the 2019-20
+listing change. The first five seasons rest on an older convention,
+though: the roster archive keeps one height per player for its earliest
+seasons, so the start of this comparison is not measured the same way as
+its end. Whether looser number habits or converging positions drove the
+decline, this study cannot separate.
 
 <div class="eyebrow beat">46 seasons of number choices</div>
 
@@ -144,7 +150,7 @@ league-age effect.
 The NCAA used to bar the digits six through nine on basketball uniforms
 (when that rule began is not verified here), so recent WNBA rookies had not
 been allowed to wear one in college.
-The NCAA dropped the restriction for the 2023-24 season, which makes the
+The NCAA dropped the restriction for the 2023-24 season ([NSGA release](https://nsga.org/?p=6571)), which makes the
 2024 to 2026 rookie classes the first exposed to the new rule. Among NCAA
 rookies, the share wearing a digit from six to nine went from 8.5% in the ten classes
 before to 13.0% in the exposed classes, a change of +4.5 points with a 95%

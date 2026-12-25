@@ -11,7 +11,7 @@ Findings for the generated originals).
 **Are NBA players really getting shorter?** You'll hear that they are: average
 listed height peaked in 2002-03 and is down almost an inch since.
 
-**Mostly, no.** In 2019 the league changed the rule for how heights are
+**Not as much as it looks.** In 2019 the league changed the rule for how heights are
 reported: measured, without shoes. That one change accounts for about
 **75%** of the net "decline" since 2002-03, though that share moves with the
 season you stop at and carries wide uncertainty. It isn't about who's in the
